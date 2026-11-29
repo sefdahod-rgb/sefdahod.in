@@ -1177,7 +1177,20 @@ async function checkSchoolSession(){
     schoolSessionReady = true;
     return true;
 }
+function showLoginInfo() {
+    const role = (localStorage.getItem("schoolRole") || "").toUpperCase();
+    const name = localStorage.getItem("staffName") || "User";
 
+    const info = document.getElementById("loginInfo");
+
+    if (info) {
+        info.innerHTML = `
+            👤 Logged In: ${name}
+            &nbsp; | &nbsp;
+            🔐 Role: ${role}
+        `;
+    }
+}
 async function logout(){
     try{
         await sb.auth.signOut();
@@ -2910,11 +2923,13 @@ async function importStudentsExcel(event){
 document.addEventListener("DOMContentLoaded", async function(){
     const ok = await checkSchoolSession();
 
-    if(ok){
-        applyStudentAccess();
-        await loadStudents();
+   if(ok){
+    applyStudentAccess();
+    showLoginInfo();
+    await loadStudents();
+}
     }
-});
+);
 </script>
 
 </body>
