@@ -537,6 +537,10 @@ tr:hover{
         margin:12mm;
     }
 }
+
+.term-fee-input{width:100%;min-width:130px;padding:9px;border:1px solid #ccc;border-radius:6px;font-size:14px;}
+#termFeeSettingsCard .student-box{line-height:1.8;}
+
 </style>
 </head>
 
@@ -855,6 +859,55 @@ tr:hover{
 
         </div>
 
+    </div>
+
+
+
+
+    <!-- OWNER TERM FEE SETTINGS -->
+    <div class="card" id="termFeeSettingsCard">
+        <h2>⚙️ Student Term Fee Setting</h2>
+        <p style="color:#666;font-size:13px;margin-top:-8px;">Yahan owner har student ke Term 1, Term 2 aur Term 3 ki total fee aur suggested payment set kar sakta hai.</p>
+        <div class="grid">
+            <div class="field">
+                <label>Admission No.</label>
+                <input type="text" id="termAdmission" placeholder="Enter admission no." onkeydown="if(event.key==='Enter') searchTermStudent()">
+            </div>
+            <div class="field">
+                <label>&nbsp;</label>
+                <button type="button" class="btn btn-primary" onclick="searchTermStudent()">🔎 Search Student</button>
+            </div>
+            <div class="field">
+                <label>Academic Session</label>
+                <select id="termSession" onchange="loadTermFeeSettings()">
+                    <option value="2026-27">2026-27</option>
+                    <option value="2027-28">2027-28</option>
+                    <option value="2028-29">2028-29</option>
+                    <option value="2029-30">2029-30</option>
+                    <option value="2030-31">2030-31</option>
+                </select>
+            </div>
+        </div>
+        <div id="termStudentInfo" class="student-box hidden">
+            <strong id="termStudentName">-</strong>
+            <span> | Admission: </span><strong id="termStudentAdm">-</strong>
+            <span> | Class: </span><strong id="termStudentClass">-</strong>
+        </div>
+        <div class="table-wrap" style="margin-top:16px;">
+            <table style="min-width:600px;">
+                <thead><tr><th>Term</th><th>Total Term Fee (₹)</th><th>Suggested Payment (₹)</th></tr></thead>
+                <tbody>
+                    <tr><td><b>Term 1</b></td><td><input class="term-fee-input" type="number" id="term1Fee" min="0" step="0.01" value="0"></td><td><input class="term-fee-input" type="number" id="term1Suggested" min="0" step="0.01" value="0"></td></tr>
+                    <tr><td><b>Term 2</b></td><td><input class="term-fee-input" type="number" id="term2Fee" min="0" step="0.01" value="0"></td><td><input class="term-fee-input" type="number" id="term2Suggested" min="0" step="0.01" value="0"></td></tr>
+                    <tr><td><b>Term 3</b></td><td><input class="term-fee-input" type="number" id="term3Fee" min="0" step="0.01" value="0"></td><td><input class="term-fee-input" type="number" id="term3Suggested" min="0" step="0.01" value="0"></td></tr>
+                </tbody>
+            </table>
+        </div>
+        <div id="termFeeMessage" class="message"></div>
+        <div class="actions">
+            <button type="button" class="btn btn-success" onclick="saveTermFeeSettings()">💾 Save Term Fee Settings</button>
+            <button type="button" class="btn btn-secondary" onclick="clearTermFeeSettings()">Clear</button>
+        </div>
     </div>
 
 
@@ -2316,6 +2369,81 @@ document.getElementById("fee_session").addEventListener("change", async function
     if(!editingFeeId){ document.getElementById("discount").value = "0"; document.getElementById("paid").value = "0"; }
     await loadPreviousPayments();
 });
+
+
+
+/* ================================
+   OWNER TERM FEE SETTINGS
+================================ */
+let termSelectedStudent = null;
+
+function showTermFeeMessage(message, type="success"){
+    const box = document.getElementById("termFeeMessage");
+    box.textContent = message;
+    box.className = "message " + (type === "success" ? "success" : "error");
+    box.style.display = "block";
+}
+
+async function searchTermStudent(){
+    const admissionNo = document.getElementById("termAdmission").value.trim();
+    if(!admissionNo){ showTermFeeMessage("Admission No. enter karo.", "error"); return; }
+    const {data, error} = await sb.from("students").select("id, admission_no, student_name, class_name, section, session").eq("admission_no", admissionNo).limit(1);
+    if(error){ console.error(error); showTermFeeMessage("Student search error: " + error.message, "error"); return; }
+    if(!data || !data.length){
+        termSelectedStudent = null;
+        document.getElementById("termStudentInfo").classList.add("hidden");
+        showTermFeeMessage("Student nahi mila.", "error");
+        return;
+    }
+    termSelectedStudent = data[0];
+    document.getElementById("termStudentInfo").classList.remove("hidden");
+    document.getElementById("termStudentName").textContent = termSelectedStudent.student_name || "-";
+    document.getElementById("termStudentAdm").textContent = termSelectedStudent.admission_no || "-";
+    document.getElementById("termStudentClass").textContent = (termSelectedStudent.class_name || "-") + (termSelectedStudent.section ? " - " + termSelectedStudent.section : "");
+    if(termSelectedStudent.session) document.getElementById("termSession").value = termSelectedStudent.session;
+    await loadTermFeeSettings();
+}
+
+async function loadTermFeeSettings(){
+    if(!termSelectedStudent) return;
+    const session = document.getElementById("termSession").value;
+    const {data, error} = await sb.from("student_term_fees").select("term, fee_amount, suggested_amount").eq("student_id", termSelectedStudent.id).eq("session", session);
+    if(error){ console.error(error); showTermFeeMessage("Term fee settings load nahi hui: " + error.message, "error"); return; }
+    const byTerm = Object.fromEntries((data || []).map(row => [row.term, row]));
+    ["Term 1", "Term 2", "Term 3"].forEach((term, index) => {
+        const row = byTerm[term] || {};
+        document.getElementById(`term${index+1}Fee`).value = Number(row.fee_amount || 0);
+        document.getElementById(`term${index+1}Suggested`).value = Number(row.suggested_amount || 0);
+    });
+    showTermFeeMessage("Is student ki term fee settings load ho gayi.", "success");
+}
+
+async function saveTermFeeSettings(){
+    if(!termSelectedStudent){ showTermFeeMessage("Pehle Admission No. se student search karo.", "error"); return; }
+    const session = document.getElementById("termSession").value;
+    const terms = ["Term 1", "Term 2", "Term 3"];
+    const rows = [];
+    for(let i=1; i<=3; i++){
+        const fee = Number(document.getElementById(`term${i}Fee`).value);
+        const suggested = Number(document.getElementById(`term${i}Suggested`).value);
+        if(!Number.isFinite(fee) || !Number.isFinite(suggested) || fee < 0 || suggested < 0){
+            showTermFeeMessage(`Term ${i}: amount zero ya usse zyada hona chahiye.`, "error"); return;
+        }
+        if(suggested > fee){ showTermFeeMessage(`Term ${i}: Suggested Payment, Total Term Fee se zyada nahi ho sakta.`, "error"); return; }
+        rows.push({student_id:termSelectedStudent.id, admission_no:termSelectedStudent.admission_no, session, term:terms[i-1], fee_amount:fee, suggested_amount:suggested, updated_at:new Date().toISOString()});
+    }
+    const {error} = await sb.from("student_term_fees").upsert(rows, {onConflict:"student_id,session,term"});
+    if(error){ console.error(error); showTermFeeMessage("Save nahi hua: " + error.message, "error"); return; }
+    showTermFeeMessage("Term 1, Term 2 aur Term 3 ki fee settings save ho gayi.", "success");
+}
+
+function clearTermFeeSettings(){
+    termSelectedStudent = null;
+    document.getElementById("termAdmission").value = "";
+    document.getElementById("termStudentInfo").classList.add("hidden");
+    ["term1Fee","term1Suggested","term2Fee","term2Suggested","term3Fee","term3Suggested"].forEach(id => document.getElementById(id).value = "0");
+    document.getElementById("termFeeMessage").style.display = "none";
+}
 
 </script>
 
