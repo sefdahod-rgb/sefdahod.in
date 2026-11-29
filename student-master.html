@@ -1136,7 +1136,6 @@ function canManageStudents() {
     const role = (localStorage.getItem("schoolRole") || "").toLowerCase();
     return role === "owner" || role === "principal";
 }
-
 function applyStudentAccess() {
     const isManager = canManageStudents();
 
@@ -1151,10 +1150,7 @@ if (excelUpload) {
     excelUpload.style.display = isManager ? "" : "none";
 }
 }
-    const role = (localStorage.getItem("schoolRole") || "").toLowerCase();
-    return role === "owner" || role === "principal";
-}
-    let schoolSessionReady = false;
+   let schoolSessionReady = false;
 
 async function checkSchoolSession(){
     const { data, error } = await sb.auth.getSession();
