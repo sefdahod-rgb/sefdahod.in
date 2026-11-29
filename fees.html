@@ -895,11 +895,11 @@ tr:hover{
         </div>
         <div class="table-wrap" style="margin-top:16px;">
             <table style="min-width:600px;">
-                <thead><tr><th>Term</th><th>Total Term Fee (₹)</th><th>Suggested Payment (₹)</th></tr></thead>
+                <thead><tr><th>Term</th><th>Total Term Fee (₹)</th><th>Late Fee (₹)</th><th>Discount (₹)</th><th>Suggested Payment (₹)</th></tr></thead>
                 <tbody>
-                    <tr><td><b>Term 1</b></td><td><input class="term-fee-input" type="number" id="term1Fee" min="0" step="0.01" value="0"></td><td><input class="term-fee-input" type="number" id="term1Suggested" min="0" step="0.01" value="0"></td></tr>
-                    <tr><td><b>Term 2</b></td><td><input class="term-fee-input" type="number" id="term2Fee" min="0" step="0.01" value="0"></td><td><input class="term-fee-input" type="number" id="term2Suggested" min="0" step="0.01" value="0"></td></tr>
-                    <tr><td><b>Term 3</b></td><td><input class="term-fee-input" type="number" id="term3Fee" min="0" step="0.01" value="0"></td><td><input class="term-fee-input" type="number" id="term3Suggested" min="0" step="0.01" value="0"></td></tr>
+                    <tr><td><b>Term 1</b></td><td><input class="term-fee-input" type="number" id="term1Fee" min="0" step="0.01" value="0"></td><td><input class="term-fee-input" type="number" id="term1LateFee" min="0" step="0.01" value="0"></td><td><input class="term-fee-input" type="number" id="term1Discount" min="0" step="0.01" value="0"></td><td><input class="term-fee-input" type="number" id="term1Suggested" min="0" step="0.01" value="0"></td></tr>
+                    <tr><td><b>Term 2</b></td><td><input class="term-fee-input" type="number" id="term2Fee" min="0" step="0.01" value="0"></td><td><input class="term-fee-input" type="number" id="term2LateFee" min="0" step="0.01" value="0"></td><td><input class="term-fee-input" type="number" id="term2Discount" min="0" step="0.01" value="0"></td><td><input class="term-fee-input" type="number" id="term2Suggested" min="0" step="0.01" value="0"></td></tr>
+                    <tr><td><b>Term 3</b></td><td><input class="term-fee-input" type="number" id="term3Fee" min="0" step="0.01" value="0"></td><td><input class="term-fee-input" type="number" id="term3LateFee" min="0" step="0.01" value="0"></td><td><input class="term-fee-input" type="number" id="term3Discount" min="0" step="0.01" value="0"></td><td><input class="term-fee-input" type="number" id="term3Suggested" min="0" step="0.01" value="0"></td></tr>
                 </tbody>
             </table>
         </div>
@@ -2407,12 +2407,14 @@ async function searchTermStudent(){
 async function loadTermFeeSettings(){
     if(!termSelectedStudent) return;
     const session = document.getElementById("termSession").value;
-    const {data, error} = await sb.from("student_term_fees").select("term, fee_amount, suggested_amount").eq("student_id", termSelectedStudent.id).eq("session", session);
+    const {data, error} = await sb.from("student_term_fees").select("term, fee_amount, late_fee, discount, suggested_amount").eq("student_id", termSelectedStudent.id).eq("session", session);
     if(error){ console.error(error); showTermFeeMessage("Term fee settings load nahi hui: " + error.message, "error"); return; }
     const byTerm = Object.fromEntries((data || []).map(row => [row.term, row]));
     ["Term 1", "Term 2", "Term 3"].forEach((term, index) => {
         const row = byTerm[term] || {};
         document.getElementById(`term${index+1}Fee`).value = Number(row.fee_amount || 0);
+        document.getElementById(`term${index+1}LateFee`).value = Number(row.late_fee || 0);
+        document.getElementById(`term${index+1}Discount`).value = Number(row.discount || 0);
         document.getElementById(`term${index+1}Suggested`).value = Number(row.suggested_amount || 0);
     });
     showTermFeeMessage("Is student ki term fee settings load ho gayi.", "success");
@@ -2425,12 +2427,15 @@ async function saveTermFeeSettings(){
     const rows = [];
     for(let i=1; i<=3; i++){
         const fee = Number(document.getElementById(`term${i}Fee`).value);
+        const lateFee = Number(document.getElementById(`term${i}LateFee`).value);
+        const discount = Number(document.getElementById(`term${i}Discount`).value);
         const suggested = Number(document.getElementById(`term${i}Suggested`).value);
-        if(!Number.isFinite(fee) || !Number.isFinite(suggested) || fee < 0 || suggested < 0){
-            showTermFeeMessage(`Term ${i}: amount zero ya usse zyada hona chahiye.`, "error"); return;
+        if(![fee, lateFee, discount, suggested].every(Number.isFinite) || fee < 0 || lateFee < 0 || discount < 0 || suggested < 0){
+            showTermFeeMessage(`Term ${i}: sabhi amounts zero ya usse zyada hone chahiye.`, "error"); return;
         }
-        if(suggested > fee){ showTermFeeMessage(`Term ${i}: Suggested Payment, Total Term Fee se zyada nahi ho sakta.`, "error"); return; }
-        rows.push({student_id:termSelectedStudent.id, admission_no:termSelectedStudent.admission_no, session, term:terms[i-1], fee_amount:fee, suggested_amount:suggested, updated_at:new Date().toISOString()});
+        if(discount > fee + lateFee){ showTermFeeMessage(`Term ${i}: Discount, Total Fee aur Late Fee ke yog se zyada nahi ho sakta.`, "error"); return; }
+        if(suggested > fee + lateFee - discount){ showTermFeeMessage(`Term ${i}: Suggested Payment, net payable amount se zyada nahi ho sakta.`, "error"); return; }
+        rows.push({student_id:termSelectedStudent.id, admission_no:termSelectedStudent.admission_no, session, term:terms[i-1], fee_amount:fee, late_fee:lateFee, discount, suggested_amount:suggested, updated_at:new Date().toISOString()});
     }
     const {error} = await sb.from("student_term_fees").upsert(rows, {onConflict:"student_id,session,term"});
     if(error){ console.error(error); showTermFeeMessage("Save nahi hua: " + error.message, "error"); return; }
@@ -2441,7 +2446,7 @@ function clearTermFeeSettings(){
     termSelectedStudent = null;
     document.getElementById("termAdmission").value = "";
     document.getElementById("termStudentInfo").classList.add("hidden");
-    ["term1Fee","term1Suggested","term2Fee","term2Suggested","term3Fee","term3Suggested"].forEach(id => document.getElementById(id).value = "0");
+    ["term1Fee","term1LateFee","term1Discount","term1Suggested","term2Fee","term2LateFee","term2Discount","term2Suggested","term3Fee","term3LateFee","term3Discount","term3Suggested"].forEach(id => document.getElementById(id).value = "0");
     document.getElementById("termFeeMessage").style.display = "none";
 }
 
