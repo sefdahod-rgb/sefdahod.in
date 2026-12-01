@@ -52,12 +52,12 @@ function uniq(vals){return [...new Set(vals.filter(v=>v!==null&&v!==undefined&&S
 function canonicalClassName(value){
   const raw=String(value??'').trim();
   if(!raw) return '-';
-  const normalized=raw.replace(/^class\\s*/i,'').trim();
+  const normalized=raw.replace(/^class\s*/i,'').trim();
   const upper=normalized.toUpperCase();
   if(upper==='NURSERY') return 'Nursery';
-  if(upper==='LKG') return 'LKG';
-  if(upper==='UKG') return 'UKG';
-  const match=normalized.match(/^(\\d{1,2})\\s*(st|nd|rd|th)?$/i);
+  if(upper==='LKG' || upper==='JR.K.G.' || upper==='JR.KG' || upper==='JUNIOR KG') return 'Jr.K.G.';
+  if(upper==='UKG' || upper==='SR.K.G.' || upper==='SR.KG' || upper==='SENIOR KG') return 'Sr.K.G.';
+  const match=normalized.match(/^(\d{1,2})\s*(st|nd|rd|th)?$/i);
   if(match){
     const n=Number(match[1]);
     if(n>=1 && n<=20){
