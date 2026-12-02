@@ -16,23 +16,29 @@ header img{width:60px;height:60px;object-fit:contain;background:#fff;border-radi
 .field label{font-size:13px;font-weight:bold}.field input,.field select{padding:10px;border:1px solid #cbd5e1;border-radius:7px;min-width:150px}
 button{border:0;border-radius:7px;padding:11px 16px;background:#1d4ed8;color:white;font-weight:bold;cursor:pointer}button.secondary{background:#475569}
 .hint{font-size:13px;color:#475569;margin:12px 0 0}.status{margin:12px 0;color:#334155;font-size:14px}
-.preview{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;margin-top:18px}.preview .idcard{width:100%;height:180px}
-.idcard{width:85.6mm;height:54mm;border:1.2mm solid #0b347f;border-radius:4mm;overflow:hidden;background:#fff;position:relative;color:#101f53;break-inside:avoid;box-shadow:0 2px 8px #0b347f22}
-.card-head{height:12mm;background:linear-gradient(105deg,#061f67,#123f9b 68%,#082a70);color:white;display:flex;align-items:center;gap:1.5mm;padding:1mm 2mm;border-bottom:1mm solid #f2c500;position:relative;z-index:1}
-.card-logo{width:9.5mm;height:9.5mm;object-fit:contain;background:#fff;border-radius:50%;padding:.4mm;flex:none;border: .35mm solid #f2c500}
-.head-text{min-width:0;flex:1;padding-right:1mm}
-.school{font-size:8.5pt;font-weight:900;line-height:1.05;letter-spacing:.1px;white-space:nowrap}
-.subschool{font-size:4.7pt;margin-top:.6mm;font-style:italic;white-space:nowrap}
-.card-body{display:flex;gap:1.4mm;padding:1.2mm 1.5mm .5mm;height:37.5mm;position:relative;z-index:2}
-.photo{width:18mm;height:27mm;object-fit:cover;border:.7mm solid #0d55ad;border-radius:2mm;flex:none;background:#eef2f7;box-shadow:0 0 0 .35mm #b9dfff}
-.details{font-size:6pt;line-height:1.2;overflow:visible;flex:1;padding-top:.2mm;min-width:0;min-height:0}
-.detail-icon{display:inline-block;width:3.1mm;color:#0b347f;font-size:6.8pt;font-weight:bold;vertical-align:middle}
-.student-name{font-size:7pt;font-weight:900;color:white;line-height:1.05;margin:0 0 .8mm;padding:.8mm 1mm;background:linear-gradient(100deg,#0b347f,#1453ad);border: .25mm solid #1d75d5;border-radius:1.5mm;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.detail{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:5.8pt;line-height:1.2;color:#111f52;margin:.45mm 0}.detail b{color:#0b347f}
-.qr-code{width:13.5mm;height:13.5mm;flex:none;background:#fff;padding:.5mm;border:1px solid #0b347f;border-radius:1.2mm;display:flex;align-items:center;justify-content:center;margin:6mm .3mm 0 0}
-.qr-code img,.qr-code canvas{width:12mm!important;height:12mm!important}
-.card-foot{position:absolute;bottom:0;left:0;right:0;height:4.5mm;background:linear-gradient(105deg,#061f67,#123f9b 68%,#082a70);border-top: .8mm solid #f2c500;text-align:center;font-size:4.8pt;font-weight:bold;padding:.8mm;color:#fff;z-index:3}
-.badge{flex:none;position:static;max-width:17mm;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:5.1pt;font-weight:900;color:#fff;background:linear-gradient(135deg,#d49a00,#f4c400);border:.25mm solid #fff;border-radius:2mm;padding:.8mm 1mm;z-index:4}
+.preview{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;margin-top:18px}.preview 
+.idcard{width:85.6mm;height:54mm;border:0.55mm solid #16418d;border-radius:3.2mm;overflow:hidden;background:#f9fbff;position:relative;color:#101f53;break-inside:avoid;box-shadow:0 1px 5px #0b347f35}
+.card-head{height:13mm;background:linear-gradient(105deg,#06246d,#123f9b 58%,#061e63);color:#fff;display:flex;align-items:center;gap:1.4mm;padding:1mm 1.8mm;border-bottom:1.05mm solid #f4c400;position:relative;z-index:2}
+.card-logo{width:10.5mm;height:10.5mm;object-fit:contain;background:#fff;border-radius:50%;padding:.35mm;flex:none;border:.3mm solid #f4c400}
+.head-text{min-width:0;flex:1}
+.school{font-size:9.2pt;font-weight:900;line-height:1.02;letter-spacing:.05px;white-space:nowrap}
+.subschool{font-size:4.6pt;margin-top:.7mm;font-style:italic;white-space:nowrap}
+.badge{flex:none;max-width:20mm;min-width:16mm;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-size:5.1pt;font-weight:900;color:#08265f;background:linear-gradient(135deg,#ffe36b,#f4bd00);border:.25mm solid #fff;border-radius:1.6mm;padding:1mm .7mm;box-shadow:0 .3mm .7mm #00184c80}
+.card-body{display:flex;align-items:center;gap:1.7mm;padding:1.2mm 1.7mm .5mm;height:29.5mm;position:relative;z-index:1}
+.photo{width:18.5mm;height:26mm;object-fit:cover;border:.65mm solid #0d55ad;border-radius:2.1mm;flex:none;background:#eef2f7;box-shadow:0 0 0 .3mm #b9dfff}
+.details{font-size:6.2pt;line-height:1.22;overflow:hidden;flex:1;padding-top:.2mm;min-width:0;min-height:0}
+.detail-icon{display:inline-flex;width:3.4mm;align-items:center;justify-content:center;color:#fff;background:linear-gradient(135deg,#0b62c6,#082b7d);border-radius:50%;font-size:6pt;height:3.4mm;vertical-align:middle;margin-right:.4mm}
+.student-name{font-size:7.4pt;font-weight:900;color:white;line-height:1.05;margin:0 0 1mm;padding:1.15mm 1.1mm;background:linear-gradient(100deg,#082d7c,#1556b3);border:.25mm solid #1682e8;border-radius:1.8mm;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}
+.detail{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:6.1pt;line-height:1.25;color:#101f53;margin:.55mm 0}.detail b{color:#082d7c}
+.qr-code{width:14.5mm;height:14.5mm;flex:none;background:#fff;padding:.45mm;border:.55mm solid #0b4c9d;border-radius:1.7mm;display:flex;align-items:center;justify-content:center;margin:0 .2mm 0 0}
+.qr-code img,.qr-code canvas{width:13mm!important;height:13mm!important}
+.card-foot{position:absolute;bottom:0;left:0;right:0;height:11.5mm;z-index:3;overflow:hidden;background:linear-gradient(180deg,#eaf3ff 0%,#d7e8ff 100%);border-top:.25mm solid #f2c400}
+.card-foot:before{content:"";position:absolute;left:-2%;right:-2%;bottom:-4.2mm;height:10.5mm;background:linear-gradient(110deg,#061e63,#123f9b 62%,#06236b);border-top:1.1mm solid #f4c400;border-radius:48% 55% 0 0 / 34% 45% 0 0;transform:rotate(-1deg)}
+.foot-left{position:absolute;left:3mm;bottom:1mm;width:27mm;color:#fff;font-family:Georgia,serif;font-style:italic;font-weight:bold;font-size:8pt;line-height:.95;text-shadow:0 .2mm .5mm #061e63;z-index:2}
+.foot-book{position:absolute;left:39mm;bottom:.2mm;width:12mm;text-align:center;font-size:16pt;line-height:1;z-index:3;filter:drop-shadow(0 .3mm .4mm #123f9b)}
+.foot-right{position:absolute;right:3mm;bottom:.8mm;width:25mm;text-align:center;z-index:3;color:#08266c}
+.foot-sign{font-family:"Brush Script MT","Segoe Script",cursive;font-style:italic;font-size:11pt;font-weight:bold;color:#07875e;line-height:.9;transform:rotate(-5deg)}
+.foot-role{font-size:7pt;font-weight:900;color:#071f67;margin-top:.5mm}
 .emptyphoto{display:flex;align-items:center;justify-content:center;font-size:6pt;color:#64748b;text-align:center}.no-print{display:block}
 @page{size:A4 portrait;margin:7.5mm}
 @media print{body{background:#fff}.no-print,header,.wrap>.panel,.status,.preview-title{display:none!important}#printSheet{display:block!important;width:195mm;margin:0 auto;padding:0}
@@ -128,7 +134,11 @@ function card(s,i){
       </div>
       <div class="qr-code" data-qr="${esc(qrValue)}"></div>
     </div>
-    <div class="card-foot">DREAM BIG • ACHIEVE MORE  |  RAINBOW PUBLIC SCHOOL • DAHOD</div>
+    <div class="card-foot">
+      <div class="foot-left">Dream Big…<br>Achieve More…</div>
+      <div class="foot-book">📖</div>
+      <div class="foot-right"><div class="foot-sign">Rainbow</div><div class="foot-role">Principal</div></div>
+    </div>
   </article>`;
 }
 function renderPreview(){
