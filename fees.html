@@ -668,6 +668,30 @@ tr:hover{
             <div class="summary-box"><span>Total Remaining Balance</span><strong id="grandFeeBalance">₹0</strong></div>
         </div>
         <div id="pendingFeeMessage" class="message"></div>
+        <div class="actions" style="margin-top:14px;">
+            <button type="button" class="btn btn-success" onclick="startAddPreviousPendingFee()">➕ Add Previous Pending Fee</button>
+            <button type="button" class="btn btn-secondary" onclick="loadPendingFeeRecords()">🔄 Refresh Pending Records</button>
+        </div>
+        <h3 style="margin-top:20px;">Previous Pending Fees Records</h3>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Admission No.</th>
+                        <th>Student</th>
+                        <th>Session</th>
+                        <th>Previous Pending Amount</th>
+                        <th>Paid</th>
+                        <th>Balance</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody id="pendingFeeRecordsTable">
+                    <tr><td colspan="8" style="text-align:center;">Admission No. search karke records dekhein.</td></tr>
+                </tbody>
+            </table>
+        </div>
     </div>
 
 
@@ -1506,6 +1530,70 @@ async function loadPendingFeeOverview(){
             : "Previous pending fees clear hain. Current session fees collect ki ja sakti hain.",
         previousBalance > 0 ? "error" : "success"
     );
+    renderPendingFeeRecords(oldRows);
+}
+
+function startAddPreviousPendingFee(){
+    const admissionNo = document.getElementById("pendingAdmission").value.trim();
+    const session = document.getElementById("pendingSession").value;
+    if(!admissionNo){
+        showPendingFeeMessage("Pehle Admission No. enter karke View Pending Fees karein.", "error");
+        return;
+    }
+    document.getElementById("searchAdmission").value = admissionNo;
+    document.getElementById("fee_session").value = session;
+    document.getElementById("fee_type").value = "Previous Pending Fees";
+    searchStudent().then(() => {
+        document.getElementById("fee_type").value = "Previous Pending Fees";
+        document.querySelector(".card h2").scrollIntoView({behavior:"smooth", block:"start"});
+        showMessage("Previous Pending Fees add karne ke liye Total Fee aur Paid amount bharein, phir Save Fee dabayein.", "success");
+    });
+}
+
+function renderPendingFeeRecords(records){
+    const tbody = document.getElementById("pendingFeeRecordsTable");
+    if(!tbody) return;
+    if(!records || !records.length){
+        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;">Is student/session ki Previous Pending Fees entry nahi hai. ➕ Add Previous Pending Fee dabayein.</td></tr>';
+        return;
+    }
+    tbody.innerHTML = records.map(r => `
+        <tr>
+            <td>${escapeHtml(formatDate(r.date))}</td>
+            <td>${escapeHtml(r.admission_no || "-")}</td>
+            <td>${escapeHtml(r.student_name || "-")}</td>
+            <td>${escapeHtml(r.session || "-")}</td>
+            <td>${money(r.amount)}</td>
+            <td>${money(r.paid)}</td>
+            <td>${money(r.balance)}</td>
+            <td>
+                <button type="button" class="btn btn-warning" style="padding:7px 10px;" onclick='editFee(${JSON.stringify(r.id)})'>✏️ Edit</button>
+                <button type="button" class="btn btn-danger" style="padding:7px 10px;margin-left:4px;" onclick='deleteFee(${JSON.stringify(r.id)})'>🗑️ Delete</button>
+            </td>
+        </tr>`).join("");
+}
+
+async function loadPendingFeeRecords(){
+    const admissionNo = document.getElementById("pendingAdmission").value.trim();
+    const session = document.getElementById("pendingSession").value;
+    if(!admissionNo){
+        showPendingFeeMessage("Admission No. enter karo.", "error");
+        return;
+    }
+    const {data: students, error: studentError} = await sb.from("students")
+        .select("id").eq("admission_no", admissionNo).limit(1);
+    if(studentError || !students || !students.length){
+        showPendingFeeMessage(studentError ? studentError.message : "Student nahi mila.", "error");
+        return;
+    }
+    const {data, error} = await sb.from("fees").select("*")
+        .eq("student_id", students[0].id).eq("session", session)
+        .eq("fee_type", "Previous Pending Fees").order("id", {ascending:false});
+    if(error){
+        showPendingFeeMessage("Pending records load nahi hue: " + error.message, "error");
+        return;
+    }
+    renderPendingFeeRecords(data || []);
 }
 
 
@@ -2034,6 +2122,7 @@ async function deleteFee(id){
     showMessage("Fee receipt delete ho gayi.", "success");
     await loadFees();
     if(selectedStudent) await loadPreviousPayments();
+    if(document.getElementById("pendingAdmission")?.value.trim()) await loadPendingFeeOverview();
 }
 
 
