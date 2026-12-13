@@ -614,6 +614,7 @@ tr:hover{
         <div class="summary-box">
             <span>Total Balance</span>
             <strong id="totalBalance">₹0</strong>
+            <small id="totalBalanceNote" style="display:block;color:#777;font-size:11px;margin-top:4px;"></small>
         </div>
 
     </div>
@@ -704,6 +705,32 @@ tr:hover{
 
         </div>
 
+
+        <div id="ppFeeInfo" class="student-box hidden" style="margin-top:12px;background:#fff7ed;border-color:#fed7aa;">
+            <div class="student-details" style="grid-template-columns:repeat(3,1fr);">
+                <div class="detail">
+                    <small>Previous Year Pending</small>
+                    <strong id="ppInfoPrev" style="color:#d97706;">₹0.00</strong>
+                    <small id="ppInfoPrevDetail" style="margin-top:3px;"></small>
+                </div>
+                <div class="detail">
+                    <small>Current Fee Balance</small>
+                    <strong id="ppInfoCurrent">₹0.00</strong>
+                </div>
+                <div class="detail" style="border-color:#dc3545;">
+                    <small>Total Baki (Previous + Current)</small>
+                    <strong id="ppInfoTotal" style="color:#dc3545;font-size:17px;">₹0.00</strong>
+                </div>
+            </div>
+            <div id="ppPayRow" style="display:none;gap:12px;align-items:flex-end;flex-wrap:wrap;margin-top:14px;">
+                <div class="field" style="min-width:230px;">
+                    <label>Pay Previous Pending (₹)</label>
+                    <input type="number" id="ppPayAmount" min="0" step="0.01" value="0">
+                </div>
+                <button type="button" class="btn btn-success" onclick="ppPayPending()">💰 Pay Pending &amp; Print Receipt</button>
+                <small style="color:#777;">Payment Mode, Transaction ID aur Fee Date neeche wale fields se liye jayenge.</small>
+            </div>
+        </div>
 
         <div class="grid" style="margin-top:18px;">
 
@@ -969,16 +996,18 @@ tr:hover{
                         <th>Class</th>
                         <th>Session</th>
                         <th>Pending Amount</th>
+                        <th>Paid</th>
+                        <th>Remaining</th>
                         <th>Remarks</th>
                         <th>Action</th>
                     </tr>
                 </thead>
                 <tbody id="ppTable">
-                    <tr><td colspan="7" style="text-align:center;">Student search karo ya sabhi ki pending dekho.</td></tr>
+                    <tr><td colspan="9" style="text-align:center;">Student search karo ya sabhi ki pending dekho.</td></tr>
                 </tbody>
                 <tfoot>
                     <tr>
-                        <td colspan="4" style="text-align:right;"><strong id="ppTotalLabel">Total Pending</strong></td>
+                        <td colspan="6" style="text-align:right;"><strong id="ppTotalLabel">Total Pending</strong></td>
                         <td colspan="3"><strong id="ppTotal" style="color:#dc3545;font-size:15px;">₹0.00</strong></td>
                     </tr>
                 </tfoot>
@@ -1379,6 +1408,7 @@ async function searchStudent(){
     }
 
     selectedStudent = data[0];
+    ppFetchForSelected();
 
     document.getElementById("studentBox")
         .classList.remove("hidden");
@@ -1459,6 +1489,7 @@ function calculateAmount(){
     const paid = Number(document.getElementById("paid").value) || 0;
     const balance = Math.max(0, total + previousLateFee + lateFee - previousDiscount - discount - previousPaid - paid);
     document.getElementById("balance").value = balance.toFixed(2);
+    ppUpdateInfo();
 
     const totalPaid = previousPaid + paid;
     const totalDiscount = previousDiscount + discount;
@@ -1672,7 +1703,9 @@ function updateSummary(){
     const totalBalance = Array.from(latest.values()).reduce((sum, r) => sum + Number(r.balance || 0), 0);
     document.getElementById("totalPaid").textContent = money(totalPaid);
     document.getElementById("totalDiscount").textContent = money(totalDiscount);
-    document.getElementById("totalBalance").textContent = money(totalBalance);
+    ppCurrentBalanceTotal = totalBalance;
+    ppRenderTotalBalance();
+    ppFetchAllPending();
 }
 
 /* ================================
@@ -1879,6 +1912,7 @@ function renderFees(records){
 async function editFee(id){
     const record = feeRecords.find(r => String(r.id) === String(id));
     if(!record){ showMessage("Fee receipt nahi mili. Refresh karke dekhein.", "error"); return; }
+    if(record.fee_type === "Previous Year Pending"){ showMessage("Ye previous pending ki receipt hai, edit nahi ho sakti. Galti ho to receipt delete karke dobara Pay karein.", "error"); return; }
 
     let student = null;
     if(record.student_id){
@@ -1892,6 +1926,7 @@ async function editFee(id){
     }
 
     selectedStudent = student;
+    ppFetchForSelected();
     editingFeeId = record.id;
     document.getElementById("searchAdmission").value = record.admission_no || "";
     document.getElementById("studentBox").classList.remove("hidden");
@@ -1928,6 +1963,7 @@ async function deleteFee(id){
         showMessage("Receipt delete nahi hui: " + error.message, "error");
         return;
     }
+    if(record.fee_type === "Previous Year Pending") await ppReversePayment(record);
     if(String(editingFeeId) === String(id)) newFee();
     showMessage("Fee receipt delete ho gayi.", "success");
     await loadFees();
@@ -1942,6 +1978,8 @@ async function deleteFee(id){
 function newFee(){
 
     selectedStudent = null;
+    ppPrevForStudent = 0; ppPrevDetail = "";
+    ppUpdateInfo();
     editingFeeId = null;
     previousPaid = 0;
     previousDiscount = 0;
@@ -2573,6 +2611,8 @@ async function ppLoad(){
     if(error){ console.error(error); ppMessage("Pending fees load nahi hui: " + error.message, "error"); return; }
     ppRecords = data || [];
     ppRender();
+    ppFetchAllPending();
+    if(selectedStudent) ppFetchForSelected();
 }
 
 async function ppLoadAll(){
@@ -2583,33 +2623,42 @@ async function ppLoadAll(){
 function ppRender(){
     const tbody = document.getElementById("ppTable");
     if(!ppRecords.length){
-        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;">Koi pichhli pending fee nahi mili.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;">Koi pichhli pending fee nahi mili.</td></tr>';
     } else {
-        tbody.innerHTML = ppRecords.map(r => `
+        tbody.innerHTML = ppRecords.map(r => {
+            const rem = Math.max(0, Number(r.amount || 0) - Number(r.paid || 0));
+            return `
             <tr>
                 <td>${escapeHtml(r.admission_no || "-")}</td>
                 <td>${escapeHtml(r.student_name || "-")}</td>
                 <td>${escapeHtml(r.class_name || "-")}</td>
                 <td>${escapeHtml(r.session || "-")}</td>
-                <td><strong>${money(r.amount)}</strong></td>
+                <td>${money(r.amount)}</td>
+                <td style="color:#198754;">${money(r.paid)}</td>
+                <td><strong style="color:${rem > 0 ? "#dc3545" : "#198754"};">${money(rem)}</strong></td>
                 <td>${escapeHtml(r.remarks || "-")}</td>
                 <td>
                     <button type="button" class="btn btn-warning" style="padding:6px 10px;" onclick="ppEdit('${r.id}')">Edit</button>
                     <button type="button" class="btn btn-danger" style="padding:6px 10px;" onclick="ppDelete('${r.id}')">Delete</button>
                 </td>
-            </tr>`).join("");
+            </tr>`;
+        }).join("");
     }
-    const total = ppRecords.reduce((s, r) => s + Number(r.amount || 0), 0);
+    const total = ppRecords.reduce((s, r) => s + Math.max(0, Number(r.amount || 0) - Number(r.paid || 0)), 0);
     document.getElementById("ppTotal").textContent = money(total);
     document.getElementById("ppTotalLabel").textContent = ppViewAll
-        ? "Total Pending (Sabhi Students)"
-        : "Total Pending (" + (ppStudent ? (ppStudent.student_name || ppStudent.admission_no) : "") + ")";
+        ? "Total Remaining Pending (Sabhi Students)"
+        : "Total Remaining Pending (" + (ppStudent ? (ppStudent.student_name || ppStudent.admission_no) : "") + ")";
 }
 
 async function ppSave(){
     if(!ppStudent){ ppMessage("Pehle Admission No. se student search karo.", "error"); return; }
     const amount = Number(document.getElementById("ppAmount").value);
     if(!Number.isFinite(amount) || amount <= 0){ ppMessage("Pending amount zero se zyada hona chahiye.", "error"); return; }
+    if(ppEditingId){
+        const cur = ppRecords.find(x => String(x.id) === String(ppEditingId));
+        if(cur && amount < Number(cur.paid || 0)){ ppMessage("Amount, ab tak diye gaye paid amount (" + money(cur.paid) + ") se kam nahi ho sakta.", "error"); return; }
+    }
     const row = {
         student_id: String(ppStudent.id),
         admission_no: String(ppStudent.admission_no),
@@ -2669,6 +2718,146 @@ function ppResetForm(){
 function ppCancelEdit(){
     ppResetForm();
     document.getElementById("ppMessage").style.display = "none";
+}
+
+
+/* ================================
+   PREVIOUS PENDING -> CURRENT FEES TOTAL
+================================ */
+let ppPrevForStudent = 0;
+let ppPrevDetail = "";
+let ppCurrentBalanceTotal = 0;
+let ppAllPending = 0;
+
+async function ppFetchForSelected(){
+    if(!selectedStudent){ ppPrevForStudent = 0; ppPrevDetail = ""; ppUpdateInfo(); return; }
+    const { data, error } = await sb.from("previous_fees_pending").select("session, amount, paid").eq("admission_no", String(selectedStudent.admission_no));
+    if(error){ console.error(error); ppPrevForStudent = 0; ppPrevDetail = ""; ppUpdateInfo(); return; }
+    const rows = (data || []).map(r => ({session:r.session, rem:Math.max(0, Number(r.amount || 0) - Number(r.paid || 0))})).filter(r => r.rem > 0);
+    ppPrevForStudent = rows.reduce((sum, r) => sum + r.rem, 0);
+    ppPrevDetail = rows.map(r => r.session + ": " + money(r.rem)).join(" | ");
+    ppUpdateInfo();
+}
+
+function ppUpdateInfo(){
+    const box = document.getElementById("ppFeeInfo");
+    if(!box) return;
+    if(!selectedStudent){ box.classList.add("hidden"); return; }
+    const current = Number(document.getElementById("balance").value) || 0;
+    box.classList.remove("hidden");
+    document.getElementById("ppInfoPrev").textContent = money(ppPrevForStudent);
+    document.getElementById("ppInfoPrevDetail").textContent = ppPrevDetail;
+    document.getElementById("ppInfoCurrent").textContent = money(current);
+    document.getElementById("ppInfoTotal").textContent = money(current + ppPrevForStudent);
+    document.getElementById("ppPayRow").style.display = ppPrevForStudent > 0 ? "flex" : "none";
+}
+
+function ppRenderTotalBalance(){
+    document.getElementById("totalBalance").textContent = money(ppCurrentBalanceTotal + ppAllPending);
+    document.getElementById("totalBalanceNote").textContent = ppAllPending > 0
+        ? "Current " + money(ppCurrentBalanceTotal) + " + Previous Pending " + money(ppAllPending)
+        : "";
+}
+
+async function ppFetchAllPending(){
+    const { data, error } = await sb.from("previous_fees_pending").select("amount, paid");
+    if(error){ console.error(error); return; }
+    ppAllPending = (data || []).reduce((sum, r) => sum + Math.max(0, Number(r.amount || 0) - Number(r.paid || 0)), 0);
+    ppRenderTotalBalance();
+}
+
+const PP_RECEIPT_TYPE = "Previous Year Pending";
+
+async function ppPayPending(){
+    if(!selectedStudent){ showMessage("Pehle Admission No. se student search karo.", "error"); return; }
+    const amt = Number(document.getElementById("ppPayAmount").value) || 0;
+    if(amt <= 0){ showMessage("Pending payment amount zero se zyada daalo.", "error"); return; }
+    const adm = String(selectedStudent.admission_no);
+    const { data, error } = await sb.from("previous_fees_pending").select("*").eq("admission_no", adm).order("session", {ascending:true});
+    if(error){ console.error(error); showMessage("Pending load nahi hui: " + error.message, "error"); return; }
+    const rows = (data || []).filter(r => Number(r.amount || 0) - Number(r.paid || 0) > 0.001);
+    const totalRem = rows.reduce((sum, r) => sum + Number(r.amount || 0) - Number(r.paid || 0), 0);
+    if(amt > totalRem + 0.001){ showMessage("Amount baki pending (" + money(totalRem) + ") se zyada nahi ho sakta.", "error"); return; }
+
+    // oldest session se pehle kam karo
+    let left = amt;
+    const done = [];
+    for(const r of rows){
+        if(left <= 0.001) break;
+        const rem = Number(r.amount || 0) - Number(r.paid || 0);
+        const take = Math.min(left, rem);
+        const newPaid = Number(r.paid || 0) + take;
+        const res = await sb.from("previous_fees_pending").update({paid:newPaid}).eq("id", r.id);
+        if(res.error){
+            console.error(res.error);
+            await ppRollback(done);
+            showMessage("Pending update nahi hui: " + res.error.message, "error");
+            return;
+        }
+        done.push({id:r.id, oldPaid:Number(r.paid || 0), session:r.session});
+        left -= take;
+    }
+
+    const feeData = {
+        student_id: selectedStudent.id,
+        admission_no: selectedStudent.admission_no,
+        student_name: selectedStudent.student_name,
+        class_name: selectedStudent.class_name,
+        section: selectedStudent.section,
+        session: done[0].session,
+        fee_type: PP_RECEIPT_TYPE,
+        amount: amt,
+        late_fee: 0,
+        discount: 0,
+        paid: amt,
+        balance: 0,
+        mode: document.getElementById("mode").value,
+        date: document.getElementById("fee_date").value,
+        transaction_id: document.getElementById("transaction_id").value.trim(),
+        payment_status: "Paid",
+        source: "fees",
+        receipt_no: generateReceiptNo()
+    };
+    const result = await sb.from("fees").insert([feeData]).select().single();
+    if(result.error){
+        console.error(result.error);
+        await ppRollback(done);
+        showMessage("Receipt save nahi hui, pending wapas pehle jaisi kar di: " + result.error.message, "error");
+        return;
+    }
+    lastReceipt = result.data;
+    document.getElementById("ppPayAmount").value = "0";
+    showMessage("Pending fee " + money(amt) + " jama ho gayi. Receipt No.: " + result.data.receipt_no, "success");
+    await loadFees();
+    await ppFetchForSelected();
+    await ppLoad();
+    prepareReceipt(result.data);
+    setTimeout(printReceipt, 300);
+}
+
+async function ppRollback(done){
+    for(const d of done){
+        await sb.from("previous_fees_pending").update({paid:d.oldPaid}).eq("id", d.id);
+    }
+}
+
+/* receipt delete hone par pending wapas badhao (naya session pehle) */
+async function ppReversePayment(record){
+    let left = Number(record.paid || 0);
+    const { data, error } = await sb.from("previous_fees_pending").select("*").eq("admission_no", String(record.admission_no)).order("session", {ascending:false});
+    if(error){ console.error(error); showMessage("Pending wapas set nahi hui: " + error.message, "error"); return; }
+    for(const r of (data || [])){
+        if(left <= 0.001) break;
+        const paid = Number(r.paid || 0);
+        if(paid <= 0) continue;
+        const take = Math.min(left, paid);
+        const res = await sb.from("previous_fees_pending").update({paid:paid - take}).eq("id", r.id);
+        if(res.error){ console.error(res.error); showMessage("Pending wapas set nahi hui: " + res.error.message, "error"); return; }
+        left -= take;
+    }
+    await ppFetchAllPending();
+    if(selectedStudent) await ppFetchForSelected();
+    await ppLoad();
 }
 
 </script>
