@@ -1482,19 +1482,27 @@ async function loadPreviousPayments(){
     calculateAmount();
 }
 
+
 function calculateAmount(){
     const total = Number(document.getElementById("total_fee").value) || 0;
     const lateFee = Number(document.getElementById("late_fee").value) || 0;
     const discount = Number(document.getElementById("discount").value) || 0;
     const paid = Number(document.getElementById("paid").value) || 0;
-    const balance = Math.max(0, total + previousLateFee + lateFee - previousDiscount - discount - previousPaid - paid);
-    document.getElementById("balance").value = balance.toFixed(2);
-    ppUpdateInfo();
 
+    const totalDue = total + previousLateFee + lateFee;
     const totalPaid = previousPaid + paid;
     const totalDiscount = previousDiscount + discount;
+
+    const remaining = totalDue - totalPaid - totalDiscount;
+    const balance = Math.max(0, remaining);
+
+    document.getElementById("balance").value = balance.toFixed(2);
+
+    ppUpdateInfo();
+
     const status = document.getElementById("payment_status");
-    if(total > 0 && total - totalPaid - totalDiscount <= 0){
+
+    if(totalDue > 0 && remaining <= 0){
         status.value = "Paid";
     } else if(totalPaid > 0 || totalDiscount > 0){
         status.value = "Partial";
@@ -1502,6 +1510,7 @@ function calculateAmount(){
         status.value = "Pending";
     }
 }
+
 
 /* ================================
    RECEIPT NUMBER
