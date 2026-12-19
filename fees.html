@@ -727,8 +727,8 @@ tr:hover{
                     <label>Pay Previous Pending (₹)</label>
                     <input type="number" id="ppPayAmount" min="0" step="0.01" value="0">
                 </div>
-                <button type="button" class="btn btn-success" onclick="ppPayPending()">💰 Pay Pending &amp; Print Receipt</button>
-                <small style="color:#777;">"Payment Mode, Transaction ID, and Fee Date will be taken from the fields below."</small>
+                <button type="button" class="btn btn-success" onclick="ppPayPending()">💰 Pay Pending</button>
+                <small style="color:#777;">Payment Mode, Transaction ID, and Fee Date will be taken from the fields below.</small>
             </div>
         </div>
 
@@ -941,7 +941,7 @@ tr:hover{
     <!-- PREVIOUS YEAR PENDING FEES -->
     <div class="card" id="prevPendingCard">
         <h2>🕘 Previous Year Pending Fees</h2>
-        <p style="color:#666;font-size:13px;margin-top:-8px;">Yahan kisi student ki pichhle varsh ki baki fees add, edit ya delete kar sakte hain.</p>
+        <p style="color:#666;font-size:13px;margin-top:-8px;">You can add, edit, or delete a student's pending fees from previous academic years here.</p>
         <div class="grid">
             <div class="field">
                 <label>Admission No.</label>
@@ -1403,7 +1403,7 @@ async function searchStudent(){
         document.getElementById("studentBox")
             .classList.add("hidden");
 
-        showMessage("Student not found", "error");
+        showMessage("Student not found.", "error");
         return;
     }
 
@@ -1433,7 +1433,7 @@ async function searchStudent(){
             selectedStudent.session;
     }
 
-    // Student Master se Annual Fee lena
+    // Get the annual fee from Student Master.
     const annualFee =
         selectedStudent.annual_fee ??
         selectedStudent.annualFee ??
@@ -1447,8 +1447,8 @@ async function searchStudent(){
 
     showMessage(
         Number(annualFee) > 0
-            ? "Student's annual fee Recipt."
-            : "Student search, But Annual Fee check in Student Master.",
+            ? "Student found. Annual fee loaded from Student Master."
+            : "Student found, but no annual fee is set in Student Master.",
         Number(annualFee) > 0 ? "success" : "error"
     );
 }
@@ -1471,7 +1471,7 @@ async function loadPreviousPayments(){
     const { data, error } = await query;
     if(error){
         console.error(error);
-        showMessage("Previous fee history load nahi hui: " + error.message, "error");
+        showMessage("Previous fee history could not be loaded: " + error.message, "error");
         return;
     }
 
@@ -1578,7 +1578,7 @@ async function saveFee(){
     if(lateFee < 0 || discount < 0 || paid < 0){ showMessage("Please enter a valid amount.", "error"); return; }
     if(previousDiscount + discount > total + previousLateFee + lateFee){ showMessage("Total discount cannot exceed the total fee and late fee.", "error"); return; }
     if(previousPaid + previousDiscount + discount + paid > total + previousLateFee + lateFee){
-        showMessage("Paid/discount amount exceeds the remaining fee. Remaining balance: ₹" + Math.max(0,total+previousLateFee+lateFee-previousPaid-previousDiscount).toFixed(2) + " hai.", "error");
+        showMessage("Paid/discount amount exceeds the remaining fee. Remaining balance: ₹" + Math.max(0,total+previousLateFee+lateFee-previousPaid-previousDiscount).toFixed(2) + ".", "error");
         return;
     }
 
@@ -1921,16 +1921,16 @@ function renderFees(records){
 async function editFee(id){
     const record = feeRecords.find(r => String(r.id) === String(id));
     if(!record){ showMessage("Fee receipt not found. Please refresh the page.", "error"); return; }
-    if(record.fee_type === "Previous Year Pending"){ showMessage("Ye previous pending ki receipt hai, edit nahi ho sakti. Galti ho to receipt delete karke dobara Pay karein.", "error"); return; }
+    if(record.fee_type === "Previous Year Pending"){ showMessage("This is a previous pending fee receipt and cannot be edited. If it is incorrect, delete the receipt and make the payment again.", "error"); return; }
 
     let student = null;
     if(record.student_id){
         const { data, error } = await sb.from("students").select("*").eq("id", record.student_id).limit(1);
-        if(error){ showMessage("Student details load nahi hui: " + error.message, "error"); return; }
+        if(error){ showMessage("Student details could not be loaded: " + error.message, "error"); return; }
         if(data && data.length) student = data[0];
     }
     if(!student){
-        showMessage("Is receipt ka student record nahi mila, isliye edit nahi kar sakte.", "error");
+        showMessage("The student record for this receipt was not found, so it cannot be edited.", "error");
         return;
     }
 
@@ -1957,14 +1957,14 @@ async function editFee(id){
     const saveButton = document.querySelector('button[onclick="saveFee()"]');
     if(saveButton) saveButton.innerHTML = "💾 Update Fee";
     await loadPreviousPayments();
-    showMessage("Edit mode: details sahi karke Update Fee dabayein. Receipt No. same rahega.", "success");
+    showMessage("Edit mode: correct the details and click Update Fee. The receipt number will remain unchanged.", "success");
     document.querySelector(".card h2").scrollIntoView({behavior:"smooth", block:"start"});
 }
 
 async function deleteFee(id){
     const record = feeRecords.find(r => String(r.id) === String(id));
     if(!record){ showMessage("Fee receipt not found. Please refresh the page.", "error"); return; }
-    if(!confirm("Kya aap receipt " + (record.receipt_no || "") + " ko permanently delete karna chahte hain? Ye action undo nahi hoga.")) return;
+    if(!confirm("Do you want to permanently delete receipt " + (record.receipt_no || "") + "? This action cannot be undone.")) return;
 
     const { error } = await sb.from("fees").delete().eq("id", id);
     if(error){
@@ -2509,13 +2509,13 @@ function showTermFeeMessage(message, type="success"){
 
 async function searchTermStudent(){
     const admissionNo = document.getElementById("termAdmission").value.trim();
-    if(!admissionNo){ showTermFeeMessage("Admission No. enter karo.", "error"); return; }
+    if(!admissionNo){ showTermFeeMessage("Please enter the Admission Number.", "error"); return; }
     const {data, error} = await sb.from("students").select("id, admission_no, student_name, class_name, section, session").eq("admission_no", admissionNo).limit(1);
     if(error){ console.error(error); showTermFeeMessage("Student search error: " + error.message, "error"); return; }
     if(!data || !data.length){
         termSelectedStudent = null;
         document.getElementById("termStudentInfo").classList.add("hidden");
-        showTermFeeMessage("Student not found", "error");
+        showTermFeeMessage("Student not found.", "error");
         return;
     }
     termSelectedStudent = data[0];
@@ -2592,13 +2592,13 @@ function ppMessage(message, type="success"){
 
 async function ppSearchStudent(){
     const adm = document.getElementById("ppAdmission").value.trim();
-    if(!adm){ ppMessage("Admission No. enter karo.", "error"); return; }
+    if(!adm){ ppMessage("Please enter the Admission Number.", "error"); return; }
     const {data, error} = await sb.from("students").select("id, admission_no, student_name, class_name, section").eq("admission_no", adm).limit(1);
     if(error){ console.error(error); ppMessage("Student search error: " + error.message, "error"); return; }
     if(!data || !data.length){
         ppStudent = null;
         document.getElementById("ppStudentInfo").classList.add("hidden");
-        ppMessage("Student not found", "error");
+        ppMessage("Student not found.", "error");
         return;
     }
     ppStudent = data[0];
@@ -2617,7 +2617,7 @@ async function ppLoad(){
         query = query.eq("admission_no", String(ppStudent.admission_no));
     }
     const {data, error} = await query;
-    if(error){ console.error(error); ppMessage("Pending fees load nahi hui: " + error.message, "error"); return; }
+    if(error){ console.error(error); ppMessage("Pending fees could not be loaded: " + error.message, "error"); return; }
     ppRecords = data || [];
     ppRender();
     ppFetchAllPending();
@@ -2666,7 +2666,7 @@ async function ppSave(){
     if(!Number.isFinite(amount) || amount <= 0){ ppMessage("Pending amount must be greater than zero.", "error"); return; }
     if(ppEditingId){
         const cur = ppRecords.find(x => String(x.id) === String(ppEditingId));
-        if(cur && amount < Number(cur.paid || 0)){ ppMessage("Amount, ab tak diye gaye paid amount (" + money(cur.paid) + ") se kam nahi ho sakta.", "error"); return; }
+        if(cur && amount < Number(cur.paid || 0)){ ppMessage("The amount cannot be less than the amount already paid (" + money(cur.paid) + ").", "error"); return; }
     }
     const row = {
         student_id: String(ppStudent.id),
@@ -2683,7 +2683,7 @@ async function ppSave(){
     } else {
         result = await sb.from("previous_fees_pending").insert([row]);
     }
-    if(result.error){ console.error(result.error); ppMessage("Settings could not be saved: " + result.error.message, "error"); return; }
+    if(result.error){ console.error(result.error); ppMessage("Pending fee could not be saved: " + result.error.message, "error"); return; }
     ppMessage(ppEditingId ? "Pending fee updated successfully." : "Pending fee added successfully.", "success");
     ppResetForm();
     await ppLoad();
@@ -2709,7 +2709,7 @@ function ppEdit(id){
 async function ppDelete(id){
     const r = ppRecords.find(x => String(x.id) === String(id));
     if(!r) return;
-    if(!confirm((r.student_name || "Student") + " ki " + r.session + " ki pending fee (" + money(r.amount) + ") permanently delete karni hai? Ye undo nahi hoga.")) return;
+    if(!confirm((r.student_name || "Student") + "\'s pending fee for session " + r.session + " (" + money(r.amount) + ") will be permanently deleted. This action cannot be undone.")) return;
     const {error} = await sb.from("previous_fees_pending").delete().eq("id", id);
     if(error){ console.error(error); ppMessage("Could not delete pending fee: " + error.message, "error"); return; }
     if(String(ppEditingId) === String(id)) ppResetForm();
@@ -2786,9 +2786,9 @@ async function ppPayPending(){
     if(error){ console.error(error); showMessage("Pending fee could not be loaded: " + error.message, "error"); return; }
     const rows = (data || []).filter(r => Number(r.amount || 0) - Number(r.paid || 0) > 0.001);
     const totalRem = rows.reduce((sum, r) => sum + Number(r.amount || 0) - Number(r.paid || 0), 0);
-    if(amt > totalRem + 0.001){ showMessage("Amount baki pending (" + money(totalRem) + ") se zyada nahi ho sakta.", "error"); return; }
+    if(amt > totalRem + 0.001){ showMessage("The amount cannot exceed the remaining pending amount (" + money(totalRem) + ").", "error"); return; }
 
-    // oldest session se pehle kam karo
+    // Apply the payment to the oldest session first.
     let left = amt;
     const done = [];
     for(const r of rows){
@@ -2831,12 +2831,12 @@ async function ppPayPending(){
     if(result.error){
         console.error(result.error);
         await ppRollback(done);
-        showMessage("Receipt save nahi hui, pending wapas pehle jaisi kar di: " + result.error.message, "error");
+        showMessage("The receipt could not be saved. Pending amounts were restored to their previous values: " + result.error.message, "error");
         return;
     }
     lastReceipt = result.data;
     document.getElementById("ppPayAmount").value = "0";
-    showMessage("Pending fee " + money(amt) + " jama ho gayi. Receipt No.: " + result.data.receipt_no, "success");
+    showMessage("Previous pending fee payment of " + money(amt) + " received successfully. Receipt No.: " + result.data.receipt_no, "success");
     await loadFees();
     await ppFetchForSelected();
     await ppLoad();
@@ -2850,18 +2850,18 @@ async function ppRollback(done){
     }
 }
 
-/* receipt delete hone par pending wapas badhao (naya session pehle) */
+/* Restore pending amounts when a receipt is deleted (newest session first). */
 async function ppReversePayment(record){
     let left = Number(record.paid || 0);
     const { data, error } = await sb.from("previous_fees_pending").select("*").eq("admission_no", String(record.admission_no)).order("session", {ascending:false});
-    if(error){ console.error(error); showMessage("Pending wapas set nahi hui: " + error.message, "error"); return; }
+    if(error){ console.error(error); showMessage("Pending amounts could not be restored: " + error.message, "error"); return; }
     for(const r of (data || [])){
         if(left <= 0.001) break;
         const paid = Number(r.paid || 0);
         if(paid <= 0) continue;
         const take = Math.min(left, paid);
         const res = await sb.from("previous_fees_pending").update({paid:paid - take}).eq("id", r.id);
-        if(res.error){ console.error(res.error); showMessage("Pending wapas set nahi hui: " + res.error.message, "error"); return; }
+        if(res.error){ console.error(res.error); showMessage("Pending amounts could not be restored: " + res.error.message, "error"); return; }
         left -= take;
     }
     await ppFetchAllPending();
