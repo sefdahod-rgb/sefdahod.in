@@ -1625,7 +1625,7 @@ async function saveFee(){
     showMessage(wasEditing ? "Fee receipt successfully update ho gayi." : "Fee successfully save ho gayi. Receipt No.: " + data.receipt_no, "success");
     await loadFees();
     prepareReceipt(data);
-    setTimeout(printReceipt, 300);
+   
 }
 
 /* ================================
@@ -2832,7 +2832,7 @@ async function ppPayPending(){
     await ppFetchForSelected();
     await ppLoad();
     prepareReceipt(result.data);
-    setTimeout(printReceipt, 300);
+   
 }
 
 async function ppRollback(done){
