@@ -718,7 +718,7 @@ tr:hover{
                     <strong id="ppInfoCurrent">₹0.00</strong>
                 </div>
                 <div class="detail" style="border-color:#dc3545;">
-                    <small>Total Baki (Previous + Current)</small>
+                    <small>Total Due (Previous + Current)</small>
                     <strong id="ppInfoTotal" style="color:#dc3545;font-size:17px;">₹0.00</strong>
                 </div>
             </div>
@@ -728,7 +728,7 @@ tr:hover{
                     <input type="number" id="ppPayAmount" min="0" step="0.01" value="0">
                 </div>
                 <button type="button" class="btn btn-success" onclick="ppPayPending()">💰 Pay Pending &amp; Print Receipt</button>
-                <small style="color:#777;">Payment Mode, Transaction ID aur Fee Date neeche wale fields se liye jayenge.</small>
+                <small style="color:#777;">"Payment Mode, Transaction ID, and Fee Date will be taken from the fields below."</small>
             </div>
         </div>
 
@@ -894,7 +894,7 @@ tr:hover{
     <!-- OWNER TERM FEE SETTINGS -->
     <div class="card" id="termFeeSettingsCard">
         <h2>⚙️ Student Term Fee Setting</h2>
-        <p style="color:#666;font-size:13px;margin-top:-8px;">Yahan owner har student ke Term 1, Term 2 aur Term 3 ki total fee aur suggested payment set kar sakta hai.</p>
+        <p style="color:#666;font-size:13px;margin-top:-8px;">The owner can set the total fee and suggested payment for Term 1, Term 2, and Term 3 for each student.</p>
         <div class="grid">
             <div class="field">
                 <label>Admission No.</label>
@@ -984,7 +984,7 @@ tr:hover{
         <div class="actions">
             <button type="button" class="btn btn-success" id="ppSaveBtn" onclick="ppSave()">💾 Save Pending Fee</button>
             <button type="button" class="btn btn-secondary" onclick="ppCancelEdit()">Cancel / Clear</button>
-            <button type="button" class="btn btn-warning" onclick="ppLoadAll()">📋 Sabhi Students ki Pending</button>
+            <button type="button" class="btn btn-warning" onclick="ppLoadAll()">📋 All Students' Pending Fees</button>
         </div>
 
         <div class="table-wrap" style="margin-top:18px;">
@@ -1003,7 +1003,7 @@ tr:hover{
                     </tr>
                 </thead>
                 <tbody id="ppTable">
-                    <tr><td colspan="9" style="text-align:center;">Student search karo ya sabhi ki pending dekho.</td></tr>
+                    <tr><td colspan="9" style="text-align:center;">Search for a student or view pending fees for all students.</td></tr>
                 </tbody>
                 <tfoot>
                     <tr>
@@ -1381,7 +1381,7 @@ async function searchStudent(){
         .trim();
 
     if(!adm){
-        showMessage("Admission No. enter karo.", "error");
+        showMessage("Please enter the Admission Number.", "error");
         return;
     }
 
@@ -1403,7 +1403,7 @@ async function searchStudent(){
         document.getElementById("studentBox")
             .classList.add("hidden");
 
-        showMessage("Student nahi mila.", "error");
+        showMessage("Student not found", "error");
         return;
     }
 
@@ -1562,7 +1562,7 @@ function generateReceiptNo(){
 
 async function saveFee(){
     if(!selectedStudent){
-        showMessage("Pehle Admission No. se student search karo.", "error");
+        showMessage("Please search for a student using the Admission Number first.", "error");
         return;
     }
 
@@ -1574,11 +1574,11 @@ async function saveFee(){
     const paid = Number(document.getElementById("paid").value) || 0;
     const balance = Math.max(0, total + previousLateFee + lateFee - previousDiscount - discount - previousPaid - paid);
 
-    if(total <= 0){ showMessage("Total Fee enter karo.", "error"); return; }
-    if(lateFee < 0 || discount < 0 || paid < 0){ showMessage("Amount valid nahi hai.", "error"); return; }
-    if(previousDiscount + discount > total + previousLateFee + lateFee){ showMessage("Total discount, total fee aur late fee se zyada nahi ho sakta.", "error"); return; }
+    if(total <= 0){ showMessage("Please enter the Total Fee.", "error"); return; }
+    if(lateFee < 0 || discount < 0 || paid < 0){ showMessage("Please enter a valid amount.", "error"); return; }
+    if(previousDiscount + discount > total + previousLateFee + lateFee){ showMessage("Total discount cannot exceed the total fee and late fee.", "error"); return; }
     if(previousPaid + previousDiscount + discount + paid > total + previousLateFee + lateFee){
-        showMessage("Paid/discount amount remaining fee se zyada ho raha hai. Remaining balance ₹" + Math.max(0,total+previousLateFee+lateFee-previousPaid-previousDiscount).toFixed(2) + " hai.", "error");
+        showMessage("Paid/discount amount exceeds the remaining fee. Remaining balance: ₹" + Math.max(0,total+previousLateFee+lateFee-previousPaid-previousDiscount).toFixed(2) + " hai.", "error");
         return;
     }
 
@@ -1622,7 +1622,7 @@ async function saveFee(){
     const { data, error } = result;
     if(error){
         console.error("FEE SAVE/UPDATE ERROR:", error);
-        showMessage("Fee save/update nahi hui: " + error.message, "error");
+        showMessage("Fee could not be saved or updated: " + error.message, "error");
         return;
     }
 
@@ -1631,7 +1631,7 @@ async function saveFee(){
     editingFeeId = null;
     const saveButton = document.querySelector('button[onclick="saveFee()"]');
     if(saveButton) saveButton.innerHTML = "💾 Save Fee";
-    showMessage(wasEditing ? "Fee receipt successfully update ho gayi." : "Fee successfully save ho gayi. Receipt No.: " + data.receipt_no, "success");
+    showMessage(wasEditing ? "Fee receipt updated successfully." : "Fee saved successfully. Receipt No.: " + data.receipt_no, "success");
     await loadFees();
     prepareReceipt(data);
    
@@ -1920,7 +1920,7 @@ function renderFees(records){
 ================================ */
 async function editFee(id){
     const record = feeRecords.find(r => String(r.id) === String(id));
-    if(!record){ showMessage("Fee receipt nahi mili. Refresh karke dekhein.", "error"); return; }
+    if(!record){ showMessage("Fee receipt not found. Please refresh the page.", "error"); return; }
     if(record.fee_type === "Previous Year Pending"){ showMessage("Ye previous pending ki receipt hai, edit nahi ho sakti. Galti ho to receipt delete karke dobara Pay karein.", "error"); return; }
 
     let student = null;
@@ -1963,18 +1963,18 @@ async function editFee(id){
 
 async function deleteFee(id){
     const record = feeRecords.find(r => String(r.id) === String(id));
-    if(!record){ showMessage("Fee receipt nahi mili. Refresh karke dekhein.", "error"); return; }
+    if(!record){ showMessage("Fee receipt not found. Please refresh the page.", "error"); return; }
     if(!confirm("Kya aap receipt " + (record.receipt_no || "") + " ko permanently delete karna chahte hain? Ye action undo nahi hoga.")) return;
 
     const { error } = await sb.from("fees").delete().eq("id", id);
     if(error){
         console.error(error);
-        showMessage("Receipt delete nahi hui: " + error.message, "error");
+        showMessage("Receipt could not be deleted: " + error.message, "error");
         return;
     }
     if(record.fee_type === "Previous Year Pending") await ppReversePayment(record);
     if(String(editingFeeId) === String(id)) newFee();
-    showMessage("Fee receipt delete ho gayi.", "success");
+    showMessage("Fee receipt deleted successfully.", "success");
     await loadFees();
     if(selectedStudent) await loadPreviousPayments();
 }
@@ -2206,7 +2206,7 @@ function printCurrentReceipt(){
     if(!lastReceipt){
 
         showMessage(
-            "Pehle koi receipt save karo.",
+            "Please save a receipt first.",
             "error"
         );
 
@@ -2515,7 +2515,7 @@ async function searchTermStudent(){
     if(!data || !data.length){
         termSelectedStudent = null;
         document.getElementById("termStudentInfo").classList.add("hidden");
-        showTermFeeMessage("Student nahi mila.", "error");
+        showTermFeeMessage("Student not found", "error");
         return;
     }
     termSelectedStudent = data[0];
@@ -2531,7 +2531,7 @@ async function loadTermFeeSettings(){
     if(!termSelectedStudent) return;
     const session = document.getElementById("termSession").value;
     const {data, error} = await sb.from("student_term_fees").select("term, fee_amount, late_fee, discount, suggested_amount").eq("student_id", termSelectedStudent.id).eq("session", session);
-    if(error){ console.error(error); showTermFeeMessage("Term fee settings load nahi hui: " + error.message, "error"); return; }
+    if(error){ console.error(error); showTermFeeMessage("Term fee settings could not be loaded: " + error.message, "error"); return; }
     const byTerm = Object.fromEntries((data || []).map(row => [row.term, row]));
     ["Term 1", "Term 2", "Term 3"].forEach((term, index) => {
         const row = byTerm[term] || {};
@@ -2540,11 +2540,11 @@ async function loadTermFeeSettings(){
         document.getElementById(`term${index+1}Discount`).value = Number(row.discount || 0);
         document.getElementById(`term${index+1}Suggested`).value = Number(row.suggested_amount || 0);
     });
-    showTermFeeMessage("Is student ki term fee settings load ho gayi.", "success");
+    showTermFeeMessage("Term fee settings loaded successfully for this student.", "success");
 }
 
 async function saveTermFeeSettings(){
-    if(!termSelectedStudent){ showTermFeeMessage("Pehle Admission No. se student search karo.", "error"); return; }
+    if(!termSelectedStudent){ showTermFeeMessage("Please search for a student using the Admission Number first.", "error"); return; }
     const session = document.getElementById("termSession").value;
     const terms = ["Term 1", "Term 2", "Term 3"];
     const rows = [];
@@ -2554,15 +2554,15 @@ async function saveTermFeeSettings(){
         const discount = Number(document.getElementById(`term${i}Discount`).value);
         const suggested = Number(document.getElementById(`term${i}Suggested`).value);
         if(![fee, lateFee, discount, suggested].every(Number.isFinite) || fee < 0 || lateFee < 0 || discount < 0 || suggested < 0){
-            showTermFeeMessage(`Term ${i}: sabhi amounts zero ya usse zyada hone chahiye.`, "error"); return;
+            showTermFeeMessage(`Term ${i}: all amounts must be zero or greater.`, "error"); return;
         }
-        if(discount > fee + lateFee){ showTermFeeMessage(`Term ${i}: Discount, Total Fee aur Late Fee ke yog se zyada nahi ho sakta.`, "error"); return; }
-        if(suggested > fee + lateFee - discount){ showTermFeeMessage(`Term ${i}: Suggested Payment, net payable amount se zyada nahi ho sakta.`, "error"); return; }
+        if(discount > fee + lateFee){ showTermFeeMessage(`Term ${i}: Discount cannot exceed the total of Total Fee and Late Fee.`, "error"); return; }
+        if(suggested > fee + lateFee - discount){ showTermFeeMessage(`Term ${i}: Suggested Payment cannot exceed the net payable amount.`, "error"); return; }
         rows.push({student_id:termSelectedStudent.id, admission_no:termSelectedStudent.admission_no, session, term:terms[i-1], fee_amount:fee, late_fee:lateFee, discount, suggested_amount:suggested, updated_at:new Date().toISOString()});
     }
     const {error} = await sb.from("student_term_fees").upsert(rows, {onConflict:"student_id,session,term"});
-    if(error){ console.error(error); showTermFeeMessage("Save nahi hua: " + error.message, "error"); return; }
-    showTermFeeMessage("Term 1, Term 2 aur Term 3 ki fee settings save ho gayi.", "success");
+    if(error){ console.error(error); showTermFeeMessage("Settings could not be saved: " + error.message, "error"); return; }
+    showTermFeeMessage("Fee settings for Term 1, Term 2, and Term 3 saved successfully.", "success");
 }
 
 function clearTermFeeSettings(){
@@ -2598,7 +2598,7 @@ async function ppSearchStudent(){
     if(!data || !data.length){
         ppStudent = null;
         document.getElementById("ppStudentInfo").classList.add("hidden");
-        ppMessage("Student nahi mila.", "error");
+        ppMessage("Student not found", "error");
         return;
     }
     ppStudent = data[0];
@@ -2632,7 +2632,7 @@ async function ppLoadAll(){
 function ppRender(){
     const tbody = document.getElementById("ppTable");
     if(!ppRecords.length){
-        tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;">Koi pichhli pending fee nahi mili.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;">No previous pending fees found.</td></tr>';
     } else {
         tbody.innerHTML = ppRecords.map(r => {
             const rem = Math.max(0, Number(r.amount || 0) - Number(r.paid || 0));
@@ -2656,14 +2656,14 @@ function ppRender(){
     const total = ppRecords.reduce((s, r) => s + Math.max(0, Number(r.amount || 0) - Number(r.paid || 0)), 0);
     document.getElementById("ppTotal").textContent = money(total);
     document.getElementById("ppTotalLabel").textContent = ppViewAll
-        ? "Total Remaining Pending (Sabhi Students)"
+        ? "Total Remaining Pending (All Students)"
         : "Total Remaining Pending (" + (ppStudent ? (ppStudent.student_name || ppStudent.admission_no) : "") + ")";
 }
 
 async function ppSave(){
-    if(!ppStudent){ ppMessage("Pehle Admission No. se student search karo.", "error"); return; }
+    if(!ppStudent){ ppMessage("Please search for a student using the Admission Number first.", "error"); return; }
     const amount = Number(document.getElementById("ppAmount").value);
-    if(!Number.isFinite(amount) || amount <= 0){ ppMessage("Pending amount zero se zyada hona chahiye.", "error"); return; }
+    if(!Number.isFinite(amount) || amount <= 0){ ppMessage("Pending amount must be greater than zero.", "error"); return; }
     if(ppEditingId){
         const cur = ppRecords.find(x => String(x.id) === String(ppEditingId));
         if(cur && amount < Number(cur.paid || 0)){ ppMessage("Amount, ab tak diye gaye paid amount (" + money(cur.paid) + ") se kam nahi ho sakta.", "error"); return; }
@@ -2683,8 +2683,8 @@ async function ppSave(){
     } else {
         result = await sb.from("previous_fees_pending").insert([row]);
     }
-    if(result.error){ console.error(result.error); ppMessage("Save nahi hua: " + result.error.message, "error"); return; }
-    ppMessage(ppEditingId ? "Pending fee update ho gayi." : "Pending fee add ho gayi.", "success");
+    if(result.error){ console.error(result.error); ppMessage("Settings could not be saved: " + result.error.message, "error"); return; }
+    ppMessage(ppEditingId ? "Pending fee updated successfully." : "Pending fee added successfully.", "success");
     ppResetForm();
     await ppLoad();
 }
@@ -2711,9 +2711,9 @@ async function ppDelete(id){
     if(!r) return;
     if(!confirm((r.student_name || "Student") + " ki " + r.session + " ki pending fee (" + money(r.amount) + ") permanently delete karni hai? Ye undo nahi hoga.")) return;
     const {error} = await sb.from("previous_fees_pending").delete().eq("id", id);
-    if(error){ console.error(error); ppMessage("Delete nahi hua: " + error.message, "error"); return; }
+    if(error){ console.error(error); ppMessage("Could not delete pending fee: " + error.message, "error"); return; }
     if(String(ppEditingId) === String(id)) ppResetForm();
-    ppMessage("Pending fee delete ho gayi.", "success");
+    ppMessage("Pending fee deleted successfully.", "success");
     await ppLoad();
 }
 
@@ -2778,12 +2778,12 @@ async function ppFetchAllPending(){
 const PP_RECEIPT_TYPE = "Previous Year Pending";
 
 async function ppPayPending(){
-    if(!selectedStudent){ showMessage("Pehle Admission No. se student search karo.", "error"); return; }
+    if(!selectedStudent){ showMessage("Please search for a student using the Admission Number first.", "error"); return; }
     const amt = Number(document.getElementById("ppPayAmount").value) || 0;
-    if(amt <= 0){ showMessage("Pending payment amount zero se zyada daalo.", "error"); return; }
+    if(amt <= 0){ showMessage("Please enter a payment amount greater than zero.", "error"); return; }
     const adm = String(selectedStudent.admission_no);
     const { data, error } = await sb.from("previous_fees_pending").select("*").eq("admission_no", adm).order("session", {ascending:true});
-    if(error){ console.error(error); showMessage("Pending load nahi hui: " + error.message, "error"); return; }
+    if(error){ console.error(error); showMessage("Pending fee could not be loaded: " + error.message, "error"); return; }
     const rows = (data || []).filter(r => Number(r.amount || 0) - Number(r.paid || 0) > 0.001);
     const totalRem = rows.reduce((sum, r) => sum + Number(r.amount || 0) - Number(r.paid || 0), 0);
     if(amt > totalRem + 0.001){ showMessage("Amount baki pending (" + money(totalRem) + ") se zyada nahi ho sakta.", "error"); return; }
@@ -2800,7 +2800,7 @@ async function ppPayPending(){
         if(res.error){
             console.error(res.error);
             await ppRollback(done);
-            showMessage("Pending update nahi hui: " + res.error.message, "error");
+            showMessage("Pending fee could not be updated: " + res.error.message, "error");
             return;
         }
         done.push({id:r.id, oldPaid:Number(r.paid || 0), session:r.session});
