@@ -1305,6 +1305,9 @@ let previousDiscount = 0;
 let previousLateFee = 0;
 let allCurrentFeeRows = [];
 let currentFeeBalanceTotal = 0;
+// Prevent a delayed database response from overwriting an amount the user has just typed.
+let feeAmountManuallyEdited = false;
+let feeDetailsLoadToken = 0;
 
 
 /* ================================
@@ -1377,6 +1380,8 @@ function showMessage(
 
 async function searchStudent(){
 
+    feeDetailsLoadToken++;
+    feeAmountManuallyEdited = false;
     const adm = document
         .getElementById("searchAdmission")
         .value
@@ -1495,6 +1500,8 @@ function getFeeTypeBalanceFromRows(feeType){
 async function loadSelectedFeeDetails(){
     if(!selectedStudent) return;
 
+    const loadToken = ++feeDetailsLoadToken;
+    const studentId = selectedStudent.id;
     const session = document.getElementById("fee_session").value;
     const feeType = document.getElementById("fee_type").value;
     const totalInput = document.getElementById("total_fee");
@@ -1507,6 +1514,16 @@ async function loadSelectedFeeDetails(){
         .eq("fee_type", feeType)
         .order("created_at", {ascending:false})
         .limit(1);
+
+    // Ignore stale responses and never overwrite an amount typed while this
+    // database request was in progress.
+    if(loadToken !== feeDetailsLoadToken || !selectedStudent ||
+       String(selectedStudent.id) !== String(studentId) ||
+       document.getElementById("fee_session").value !== session ||
+       document.getElementById("fee_type").value !== feeType ||
+       feeAmountManuallyEdited){
+        return;
+    }
 
     if(error){
         console.error("Saved fee details load error:", error);
@@ -1646,15 +1663,22 @@ async function saveFee(){
         return;
     }
 
+    // Capture the entered amount immediately, before any awaited database call.
+    // This protects the user's value from asynchronous fee-detail refreshes.
+    const totalRaw = document.getElementById("total_fee").value.trim();
+    const total = totalRaw === "" ? 0 : Number(totalRaw);
+    if(!Number.isFinite(total) || total <= 0){
+        showMessage("Please enter the Total Fee.", "error");
+        return;
+    }
+
     await loadPreviousPayments();
 
-    const total = Number(document.getElementById("total_fee").value) || 0;
     const lateFee = Number(document.getElementById("late_fee").value) || 0;
     const discount = Number(document.getElementById("discount").value) || 0;
     const paid = Number(document.getElementById("paid").value) || 0;
     const balance = Math.max(0, total + previousLateFee + lateFee - previousDiscount - discount - previousPaid - paid);
 
-    if(total <= 0){ showMessage("Please enter the Total Fee.", "error"); return; }
     if(lateFee < 0 || discount < 0 || paid < 0){ showMessage("Please enter a valid amount.", "error"); return; }
     if(previousDiscount + discount > total + previousLateFee + lateFee){ showMessage("Total discount cannot exceed the total fee and late fee.", "error"); return; }
     if(previousPaid + previousDiscount + discount + paid > total + previousLateFee + lateFee){
@@ -1707,6 +1731,7 @@ async function saveFee(){
     lastReceipt = data;
     const wasEditing = editingFeeId !== null;
     editingFeeId = null;
+    feeAmountManuallyEdited = false;
     const saveButton = document.querySelector('button[onclick="saveFee()"]');
     if(saveButton) saveButton.innerHTML = "💾 Save Fee";
     showMessage(wasEditing ? "Fee receipt updated successfully." : "Fee saved successfully.", "success");
@@ -2000,6 +2025,8 @@ function renderFees(records){
    EDIT / DELETE FEE RECEIPT
 ================================ */
 async function editFee(id){
+    feeDetailsLoadToken++;
+    feeAmountManuallyEdited = false;
     const record = feeRecords.find(r => String(r.id) === String(id));
     if(!record){ showMessage("Fee receipt not found. Please refresh the page.", "error"); return; }
     if(record.fee_type === "Previous Year Pending"){ showMessage("This is a previous pending fee receipt and cannot be edited. If it is incorrect, delete the receipt and make the payment again.", "error"); return; }
@@ -2068,6 +2095,8 @@ async function deleteFee(id){
 
 function newFee(){
 
+    feeDetailsLoadToken++;
+    feeAmountManuallyEdited = false;
     selectedStudent = null;
     ppPrevForStudent = 0; ppPrevDetail = "";
     ppUpdateInfo();
@@ -2566,13 +2595,20 @@ function numberToWordsIndian(num){
 }
 
 
+document.getElementById("total_fee").addEventListener("input", function(){
+    feeAmountManuallyEdited = true;
+    calculateAmount();
+});
+
 document.getElementById("fee_type").addEventListener("change", async function(){
+    feeAmountManuallyEdited = false;
     if(!editingFeeId && selectedStudent){
         await loadSelectedFeeDetails();
     }
     await loadPreviousPayments();
 });
 document.getElementById("fee_session").addEventListener("change", async function(){
+    feeAmountManuallyEdited = false;
     if(!editingFeeId && selectedStudent){
         await loadAllCurrentFeeRows();
         await loadSelectedFeeDetails();
