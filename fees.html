@@ -1303,6 +1303,8 @@ let editingFeeId = null;
 let previousPaid = 0;
 let previousDiscount = 0;
 let previousLateFee = 0;
+let allCurrentFeeRows = [];
+let currentFeeBalanceTotal = 0;
 
 
 /* ================================
@@ -1433,8 +1435,11 @@ async function searchStudent(){
             selectedStudent.session;
     }
 
-    // Load the amount/status for the selected fee type. Each fee type
-    // uses its own Student Master field; missing values are shown as 0.
+    // Load all current-session fee records so the top summary includes
+    // every fee type, not only the type currently selected.
+    await loadAllCurrentFeeRows();
+    // Annual Fee comes from Student Master; other fee types restore their
+    // own latest saved amount, or show 0 when no amount has been entered.
     await loadSelectedFeeDetails();
     await loadPreviousPayments();
 
@@ -1458,6 +1463,33 @@ function getStudentFeeAmount(student, feeType){
         }
     }
     return 0;
+}
+
+async function loadAllCurrentFeeRows(){
+    if(!selectedStudent){ allCurrentFeeRows = []; currentFeeBalanceTotal = 0; return; }
+    const session = document.getElementById("fee_session").value;
+    const {data, error} = await sb.from("fees")
+        .select("id, fee_type, amount, paid, discount, late_fee, created_at")
+        .eq("student_id", selectedStudent.id)
+        .eq("session", session)
+        .order("created_at", {ascending:false});
+    if(error){
+        console.error("All fee types balance load error:", error);
+        allCurrentFeeRows = [];
+        return;
+    }
+    allCurrentFeeRows = data || [];
+}
+
+function getFeeTypeBalanceFromRows(feeType){
+    const rows = allCurrentFeeRows.filter(r => r.fee_type === feeType && String(r.id) !== String(editingFeeId));
+    if(!rows.length) return 0;
+    // The latest row holds the fee amount; all rows represent payments/adjustments.
+    const latestAmount = Number(rows[0].amount) || 0;
+    const paid = rows.reduce((sum,r) => sum + (Number(r.paid) || 0), 0);
+    const discount = rows.reduce((sum,r) => sum + (Number(r.discount) || 0), 0);
+    const late = rows.reduce((sum,r) => sum + (Number(r.late_fee) || 0), 0);
+    return Math.max(0, latestAmount + late - discount - paid);
 }
 
 async function loadSelectedFeeDetails(){
@@ -1485,7 +1517,11 @@ async function loadSelectedFeeDetails(){
 
     if(data && data.length){
         const latest = data[0];
-        totalInput.value = Number(latest.amount ?? getStudentFeeAmount(selectedStudent, feeType)) || 0;
+        // Annual Fee is always sourced from Student Master; other fee types
+        // use their own last saved amount in the Fees table.
+        totalInput.value = feeType === "Annual Fee"
+            ? getStudentFeeAmount(selectedStudent, feeType)
+            : (Number(latest.amount ?? 0) || 0);
         statusInput.value = ["Paid", "Partial", "Pending"].includes(latest.payment_status) ? latest.payment_status : "Pending";
     }else{
         totalInput.value = getStudentFeeAmount(selectedStudent, feeType);
@@ -1535,21 +1571,25 @@ function calculateAmount(){
     const lateFee = Number(document.getElementById("late_fee").value) || 0;
     const discount = Number(document.getElementById("discount").value) || 0;
     const paid = Number(document.getElementById("paid").value) || 0;
+    const feeType = document.getElementById("fee_type").value;
 
-    const totalDue = total + previousLateFee + lateFee;
-    const totalPaid = previousPaid + paid;
-    const totalDiscount = previousDiscount + discount;
+    // Balance field is the remaining balance of the selected fee type.
+    const selectedRemaining = Math.max(0,
+        total + previousLateFee + lateFee - previousPaid - paid - previousDiscount - discount
+    );
+    document.getElementById("balance").value = selectedRemaining.toFixed(2);
 
-    const remaining = totalDue - totalPaid - totalDiscount;
-    const balance = Math.max(0, remaining);
-
-    document.getElementById("balance").value = balance.toFixed(2);
+    // Top Current Fee Balance adds the balances of every other fee type,
+    // then adds the live balance being edited for the selected fee type.
+    const types = ["Admission Fee", "Tuition Fee", "Annual Fee", "Transport Fee", "Exam Fee", "Activity Fee", "Other Fee"];
+    const otherTypesTotal = types
+        .filter(type => type !== feeType)
+        .reduce((sum,type) => sum + getFeeTypeBalanceFromRows(type), 0);
+    currentFeeBalanceTotal = otherTypesTotal + selectedRemaining;
 
     ppUpdateInfo();
-
-    // Keep the payment status selected by the user. Do not overwrite it
-    // automatically while amounts are recalculated.
 }
+
 
 
 /* ================================
@@ -1670,6 +1710,9 @@ async function saveFee(){
     const saveButton = document.querySelector('button[onclick="saveFee()"]');
     if(saveButton) saveButton.innerHTML = "💾 Save Fee";
     showMessage(wasEditing ? "Fee receipt updated successfully." : "Fee saved successfully.", "success");
+    await loadAllCurrentFeeRows();
+    await loadSelectedFeeDetails();
+    await loadPreviousPayments();
     await loadFees();
     prepareReceipt(data);
    
@@ -2531,6 +2574,7 @@ document.getElementById("fee_type").addEventListener("change", async function(){
 });
 document.getElementById("fee_session").addEventListener("change", async function(){
     if(!editingFeeId && selectedStudent){
+        await loadAllCurrentFeeRows();
         await loadSelectedFeeDetails();
     }
     await loadPreviousPayments();
@@ -2795,7 +2839,7 @@ function ppUpdateInfo(){
     const box = document.getElementById("ppFeeInfo");
     if(!box) return;
     if(!selectedStudent){ box.classList.add("hidden"); return; }
-    const current = Number(document.getElementById("balance").value) || 0;
+    const current = Number(currentFeeBalanceTotal) || 0;
     box.classList.remove("hidden");
     document.getElementById("ppInfoPrev").textContent = money(ppPrevForStudent);
     document.getElementById("ppInfoPrevDetail").textContent = ppPrevDetail;
