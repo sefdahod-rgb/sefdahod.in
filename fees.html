@@ -1433,24 +1433,71 @@ async function searchStudent(){
             selectedStudent.session;
     }
 
-    // Get the annual fee from Student Master.
-    const annualFee =
-        selectedStudent.annual_fee ??
-        selectedStudent.annualFee ??
-        selectedStudent.total_fee ??
-        selectedStudent.total_fees ??
-        0;
-
-    document.getElementById("total_fee").value = annualFee;
-
+    // Load the amount/status for the selected fee type. Each fee type
+    // uses its own Student Master field; missing values are shown as 0.
+    await loadSelectedFeeDetails();
     await loadPreviousPayments();
 
-    showMessage(
-        Number(annualFee) > 0
-            ? "Student found. Annual fee loaded from Student Master."
-            : "Student found, but no annual fee is set in Student Master.",
-        Number(annualFee) > 0 ? "success" : "error"
-    );
+    showMessage("Student found. Fee details loaded for the selected fee type.", "success");
+}
+
+function getStudentFeeAmount(student, feeType){
+    const fields = {
+        "Admission Fee": ["admission_fee", "admission_fees", "admissionFee", "admission_fee_amount", "admission_amount"],
+        "Tuition Fee": ["tuition_fee", "tuition_fees", "tuitionFee", "tuition_fee_amount", "tuition_amount"],
+        "Annual Fee": ["annual_fee", "annualFee", "annual_fee_amount"],
+        "Transport Fee": ["transport_fee", "transport_fees", "transportFee", "transport_fee_amount"],
+        "Exam Fee": ["exam_fee", "exam_fees", "examFee", "exam_fee_amount"],
+        "Activity Fee": ["activity_fee", "activity_fees", "activityFee", "activity_fee_amount"],
+        "Other Fee": ["other_fee", "other_fees", "otherFee", "other_fee_amount"]
+    };
+    const keys = fields[feeType] || [];
+    for(const key of keys){
+        if(Object.prototype.hasOwnProperty.call(student, key) && student[key] !== null && student[key] !== undefined && student[key] !== "") {
+            return Number(student[key]) || 0;
+        }
+    }
+    return 0;
+}
+
+async function loadSelectedFeeDetails(){
+    if(!selectedStudent) return;
+
+    const session = document.getElementById("fee_session").value;
+    const feeType = document.getElementById("fee_type").value;
+    const totalInput = document.getElementById("total_fee");
+    const statusInput = document.getElementById("payment_status");
+
+    // First restore the latest saved receipt for this exact student/session/type.
+    const {data, error} = await sb.from("fees").select("*")
+        .eq("student_id", selectedStudent.id)
+        .eq("session", session)
+        .eq("fee_type", feeType)
+        .order("created_at", {ascending:false})
+        .limit(1);
+
+    if(error){
+        console.error("Saved fee details load error:", error);
+        totalInput.value = getStudentFeeAmount(selectedStudent, feeType);
+        statusInput.value = "Pending";
+        return;
+    }
+
+    if(data && data.length){
+        const latest = data[0];
+        totalInput.value = Number(latest.amount ?? getStudentFeeAmount(selectedStudent, feeType)) || 0;
+        statusInput.value = ["Paid", "Partial", "Pending"].includes(latest.payment_status) ? latest.payment_status : "Pending";
+    }else{
+        totalInput.value = getStudentFeeAmount(selectedStudent, feeType);
+        statusInput.value = "Pending";
+    }
+
+    // A new receipt is a new instalment: previous payments are calculated
+    // separately below, so do not copy the last receipt's paid amount here.
+    document.getElementById("paid").value = "0";
+    document.getElementById("discount").value = "0";
+    document.getElementById("late_fee").value = "0";
+    calculateAmount();
 }
 
 /* ================================
@@ -2477,11 +2524,15 @@ function numberToWordsIndian(num){
 
 
 document.getElementById("fee_type").addEventListener("change", async function(){
-    if(!editingFeeId){ document.getElementById("discount").value = "0"; document.getElementById("paid").value = "0"; }
+    if(!editingFeeId && selectedStudent){
+        await loadSelectedFeeDetails();
+    }
     await loadPreviousPayments();
 });
 document.getElementById("fee_session").addEventListener("change", async function(){
-    if(!editingFeeId){ document.getElementById("discount").value = "0"; document.getElementById("paid").value = "0"; }
+    if(!editingFeeId && selectedStudent){
+        await loadSelectedFeeDetails();
+    }
     await loadPreviousPayments();
 });
 
