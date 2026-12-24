@@ -1500,15 +1500,8 @@ function calculateAmount(){
 
     ppUpdateInfo();
 
-    const status = document.getElementById("payment_status");
-
-    if(totalDue > 0 && remaining <= 0){
-        status.value = "Paid";
-    } else if(totalPaid > 0 || totalDiscount > 0){
-        status.value = "Partial";
-    } else {
-        status.value = "Pending";
-    }
+    // Keep the payment status selected by the user. Do not overwrite it
+    // automatically while amounts are recalculated.
 }
 
 
@@ -1587,9 +1580,7 @@ async function saveFee(){
     const feeType = document.getElementById("fee_type").value;
     const mode = document.getElementById("mode").value;
     const transactionId = document.getElementById("transaction_id").value.trim();
-    const totalPaidAfter = previousPaid + paid;
-    const totalDiscountAfter = previousDiscount + discount;
-    const paymentStatus = total + previousLateFee + lateFee - totalPaidAfter - totalDiscountAfter <= 0 ? "Paid" : (totalPaidAfter > 0 || totalDiscountAfter > 0 ? "Partial" : "Pending");
+    const paymentStatus = document.getElementById("payment_status").value;
 
     const feeData = {
         student_id: selectedStudent.id,
@@ -1631,7 +1622,7 @@ async function saveFee(){
     editingFeeId = null;
     const saveButton = document.querySelector('button[onclick="saveFee()"]');
     if(saveButton) saveButton.innerHTML = "💾 Save Fee";
-    showMessage(wasEditing ? "Fee receipt updated successfully." : "Fee saved successfully. Receipt No.: " + data.receipt_no, "success");
+    showMessage(wasEditing ? "Fee receipt updated successfully." : "Fee saved successfully.", "success");
     await loadFees();
     prepareReceipt(data);
    
@@ -1953,6 +1944,7 @@ async function editFee(id){
     document.getElementById("paid").value = Number(record.paid || 0);
     document.getElementById("mode").value = record.mode || "Cash";
     document.getElementById("transaction_id").value = record.transaction_id || "";
+    document.getElementById("payment_status").value = record.payment_status || "Pending";
     document.getElementById("remarks").value = record.remarks || "";
     const saveButton = document.querySelector('button[onclick="saveFee()"]');
     if(saveButton) saveButton.innerHTML = "💾 Update Fee";
