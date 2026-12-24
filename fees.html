@@ -1488,9 +1488,15 @@ async function loadAllCurrentFeeRows(){
 
 function getFeeTypeBalanceFromRows(feeType){
     const rows = allCurrentFeeRows.filter(r => r.fee_type === feeType && String(r.id) !== String(editingFeeId));
-    if(!rows.length) return 0;
+    const isAnnual = feeType === "Annual Fee" && selectedStudent;
+    const masterAnnual = isAnnual ? getStudentFeeAmount(selectedStudent, feeType) : 0;
+    if(!rows.length){
+        // Receipt na ho tab bhi Annual Fee total me jude (edit wali receipt chhodkar).
+        const hasAny = allCurrentFeeRows.some(r => r.fee_type === feeType);
+        return hasAny ? 0 : masterAnnual;
+    }
     // The latest row holds the fee amount; all rows represent payments/adjustments.
-    const latestAmount = Number(rows[0].amount) || 0;
+    const latestAmount = isAnnual ? masterAnnual : (Number(rows[0].amount) || 0);
     const paid = rows.reduce((sum,r) => sum + (Number(r.paid) || 0), 0);
     const discount = rows.reduce((sum,r) => sum + (Number(r.discount) || 0), 0);
     const late = rows.reduce((sum,r) => sum + (Number(r.late_fee) || 0), 0);
@@ -1667,7 +1673,7 @@ async function saveFee(){
     // This protects the user's value from asynchronous fee-detail refreshes.
     const totalRaw = document.getElementById("total_fee").value.trim();
     const total = totalRaw === "" ? 0 : Number(totalRaw);
-    if(!Number.isFinite(total) || total <= 0){
+    if(totalRaw === "" || !Number.isFinite(total) || total < 0){
         showMessage("Please enter the Total Fee.", "error");
         return;
     }
@@ -1726,6 +1732,21 @@ async function saveFee(){
         console.error("FEE SAVE/UPDATE ERROR:", error);
         showMessage("Fee could not be saved or updated: " + error.message, "error");
         return;
+    }
+
+    // Edit ki hui amount latest receipt par bhi lagayein, warna purani amount wapas aati hai.
+    if(editingFeeId !== null && feeType !== "Annual Fee"){
+        const latest = await sb.from("fees").select("id")
+            .eq("student_id", selectedStudent.id).eq("session", session).eq("fee_type", feeType)
+            .order("created_at", {ascending:false}).limit(1);
+        let syncError = latest.error;
+        if(!syncError && latest.data.length && String(latest.data[0].id) !== String(editingFeeId)){
+            syncError = (await sb.from("fees").update({amount: total, balance}).eq("id", latest.data[0].id)).error;
+        }
+        if(syncError){
+            console.error("LATEST AMOUNT UPDATE ERROR:", syncError);
+            alert("Receipt update ho gayi, par nayi fee amount latest receipt par lagu nahi hui: " + syncError.message);
+        }
     }
 
     lastReceipt = data;
