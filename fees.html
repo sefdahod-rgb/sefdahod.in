@@ -714,7 +714,7 @@ tr:hover{
                     <small id="ppInfoPrevDetail" style="margin-top:3px;"></small>
                 </div>
                 <div class="detail">
-                    <small>Current Fee Balance</small>
+                    <small>Current + Term Fee Balance</small>
                     <strong id="ppInfoCurrent">₹0.00</strong>
                 </div>
                 <div class="detail" style="border-color:#dc3545;">
@@ -1421,7 +1421,7 @@ async function searchStudent(){
     }
 
     selectedStudent = data[0];
-    ppFetchForSelected();
+    await ppFetchForSelected();
 
     document.getElementById("studentBox")
         .classList.remove("hidden");
@@ -1766,6 +1766,7 @@ async function saveFee(){
     await loadSelectedFeeDetails();
     await loadPreviousPayments();
     await loadFees();
+    if(selectedStudent) await ppFetchForSelected();
     prepareReceipt(data);
    
 }
@@ -1895,6 +1896,7 @@ function updateSummary(){
     ppCurrentBalanceTotal = totalBalance;
     ppRenderTotalBalance();
     ppFetchAllPending();
+    ppFetchAllTermPending();
 }
 
 /* ================================
@@ -2118,7 +2120,7 @@ async function editFee(id){
     }
 
     selectedStudent = student;
-    ppFetchForSelected();
+    await ppFetchForSelected();
     editingFeeId = record.id;
     document.getElementById("searchAdmission").value = record.admission_no || "";
     document.getElementById("studentBox").classList.remove("hidden");
@@ -2160,7 +2162,10 @@ async function deleteFee(id){
     if(String(editingFeeId) === String(id)) newFee();
     showMessage("Fee receipt deleted successfully.", "success");
     await loadFees();
-    if(selectedStudent) await loadPreviousPayments();
+    if(selectedStudent){
+        await loadPreviousPayments();
+        await ppFetchForSelected();
+    }
 }
 
 
@@ -2689,6 +2694,7 @@ document.getElementById("fee_session").addEventListener("change", async function
         await loadSelectedFeeDetails();
     }
     await loadPreviousPayments();
+    if(selectedStudent) await ppFetchForSelected();
 });
 
 
@@ -2761,6 +2767,8 @@ async function saveTermFeeSettings(){
     const {error} = await sb.from("student_term_fees").upsert(rows, {onConflict:"student_id,session,term"});
     if(error){ console.error(error); showTermFeeMessage("Settings could not be saved: " + error.message, "error"); return; }
     showTermFeeMessage("Fee settings for Term 1, Term 2, and Term 3 saved successfully.", "success");
+    await ppFetchAllTermPending();
+    if(selectedStudent) await ppFetchForSelected();
 }
 
 function clearTermFeeSettings(){
@@ -2935,14 +2943,95 @@ let ppPrevForStudent = 0;
 let ppPrevDetail = "";
 let ppCurrentBalanceTotal = 0;
 let ppAllPending = 0;
+let ppOtherSessionLegacyDue = 0;
+let ppCurrentTermDue = 0;
+let ppAllCurrentTermPending = 0;
+let ppPendingCalculationError = null;
 
 async function ppFetchForSelected(){
-    if(!selectedStudent){ ppPrevForStudent = 0; ppPrevDetail = ""; ppUpdateInfo(); return; }
-    const { data, error } = await sb.from("previous_fees_pending").select("session, amount, paid").eq("admission_no", String(selectedStudent.admission_no));
-    if(error){ console.error(error); ppPrevForStudent = 0; ppPrevDetail = ""; ppUpdateInfo(); return; }
-    const rows = (data || []).map(r => ({session:r.session, rem:Math.max(0, Number(r.amount || 0) - Number(r.paid || 0))})).filter(r => r.rem > 0);
-    ppPrevForStudent = rows.reduce((sum, r) => sum + r.rem, 0);
-    ppPrevDetail = rows.map(r => r.session + ": " + money(r.rem)).join(" | ");
+    if(!selectedStudent){
+        ppPrevForStudent = 0;
+        ppPrevDetail = "";
+        ppOtherSessionLegacyDue = 0;
+        ppCurrentTermDue = 0;
+        ppPendingCalculationError = null;
+        ppUpdateInfo();
+        return;
+    }
+
+    ppPrevForStudent = 0;
+    ppPrevDetail = "";
+    ppOtherSessionLegacyDue = 0;
+    ppCurrentTermDue = 0;
+    ppPendingCalculationError = null;
+    try {
+        const studentId = String(selectedStudent.id);
+        const admissionNo = String(selectedStudent.admission_no || "");
+        const formSession = document.getElementById("fee_session").value;
+        // Match Student App: its common/term balance uses the student's active session.
+        const studentSession = String(selectedStudent.session || "2026-27");
+
+        const [previousResult, termsResult, allocationsResult, legacyResult] = await Promise.all([
+            sb.from("previous_fees_pending")
+                .select("session, amount, paid")
+                .eq("admission_no", admissionNo),
+            sb.from("student_term_fees")
+                .select("id, session, fee_amount, late_fee, discount")
+                .eq("student_id", studentId),
+            sb.from("student_fee_allocations")
+                .select("term_fee_id, amount")
+                .eq("student_id", studentId),
+            sb.from("fees")
+                .select("session, fee_type, balance, created_at, date")
+                .eq("student_id", studentId)
+                .order("created_at", {ascending:false})
+        ]);
+
+        const firstError = previousResult.error || termsResult.error || allocationsResult.error || legacyResult.error;
+        if(firstError) throw firstError;
+
+        const previousRows = previousResult.data || [];
+        const rows = previousRows.map(r => ({
+            session:r.session,
+            rem:Math.max(0, Number(r.amount || 0) - Number(r.paid || 0))
+        })).filter(r => r.rem > 0);
+        ppPrevForStudent = rows.reduce((sum, r) => sum + r.rem, 0);
+        ppPrevDetail = rows.map(r => r.session + ": " + money(r.rem)).join(" | ");
+
+        // Legacy fees from other sessions, using the same latest row per
+        // session + fee type rule as the Student App. The selected form
+        // session is already included in currentFeeBalanceTotal.
+        const latestOther = new Map();
+        (legacyResult.data || []).forEach(r => {
+            const type = String(r.fee_type || "").toLowerCase();
+            if(type.includes("online admission application fee")) return;
+            if(String(r.session || "") === formSession) return;
+            const key = String(r.session || "") + "|" + String(r.fee_type || "");
+            if(!latestOther.has(key)) latestOther.set(key, r);
+        });
+        ppOtherSessionLegacyDue = Array.from(latestOther.values())
+            .reduce((sum, r) => sum + Math.max(0, Number(r.balance || 0)), 0);
+
+        // The Student App reduces each term only by its linked allocation rows.
+        const allocatedByTerm = new Map();
+        (allocationsResult.data || []).forEach(a => {
+            const key = String(a.term_fee_id || "");
+            allocatedByTerm.set(key, (allocatedByTerm.get(key) || 0) + Number(a.amount || 0));
+        });
+        ppCurrentTermDue = (termsResult.data || [])
+            .filter(t => String(t.session || "") === studentSession)
+            .reduce((sum, t) => {
+                const payable = Math.max(0, Number(t.fee_amount || 0) + Number(t.late_fee || 0) - Number(t.discount || 0));
+                const allocated = allocatedByTerm.get(String(t.id)) || 0;
+                return sum + Math.max(0, payable - allocated);
+            }, 0);
+
+        ppPendingCalculationError = null;
+    } catch(error) {
+        console.error("Student pending balance calculation error:", error);
+        ppPendingCalculationError = error.message || String(error);
+    }
+
     ppUpdateInfo();
 }
 
@@ -2950,20 +3039,33 @@ function ppUpdateInfo(){
     const box = document.getElementById("ppFeeInfo");
     if(!box) return;
     if(!selectedStudent){ box.classList.add("hidden"); return; }
-    const current = Number(currentFeeBalanceTotal) || 0;
+    const current = (Number(currentFeeBalanceTotal) || 0) + ppOtherSessionLegacyDue + ppCurrentTermDue;
     box.classList.remove("hidden");
     document.getElementById("ppInfoPrev").textContent = money(ppPrevForStudent);
     document.getElementById("ppInfoPrevDetail").textContent = ppPrevDetail;
     document.getElementById("ppInfoCurrent").textContent = money(current);
-    document.getElementById("ppInfoTotal").textContent = money(current + ppPrevForStudent);
+    document.getElementById("ppInfoTotal").textContent = ppPendingCalculationError
+        ? "Balance could not be verified"
+        : money(current + ppPrevForStudent);
+    document.getElementById("ppInfoTotal").title = ppPendingCalculationError || "";
     document.getElementById("ppPayRow").style.display = ppPrevForStudent > 0 ? "flex" : "none";
+    let errorBox = document.getElementById("ppPendingCalcError");
+    if(!errorBox){
+        errorBox = document.createElement("div");
+        errorBox.id = "ppPendingCalcError";
+        errorBox.style.cssText = "margin-top:8px;color:#b42318;font-size:12px;";
+        box.appendChild(errorBox);
+    }
+    errorBox.textContent = ppPendingCalculationError
+        ? "Online/term balance could not be checked. Please check Supabase read permissions: " + ppPendingCalculationError
+        : "";
 }
 
 function ppRenderTotalBalance(){
-    document.getElementById("totalBalance").textContent = money(ppCurrentBalanceTotal + ppAllPending);
-    document.getElementById("totalBalanceNote").textContent = ppAllPending > 0
-        ? "Current " + money(ppCurrentBalanceTotal) + " + Previous Pending " + money(ppAllPending)
-        : "";
+    const total = ppCurrentBalanceTotal + ppAllPending + ppAllCurrentTermPending;
+    document.getElementById("totalBalance").textContent = money(total);
+    document.getElementById("totalBalanceNote").textContent =
+        "Legacy fees " + money(ppCurrentBalanceTotal) + " + Previous pending " + money(ppAllPending) + " + Current term pending " + money(ppAllCurrentTermPending);
 }
 
 async function ppFetchAllPending(){
@@ -2971,6 +3073,45 @@ async function ppFetchAllPending(){
     if(error){ console.error(error); return; }
     ppAllPending = (data || []).reduce((sum, r) => sum + Math.max(0, Number(r.amount || 0) - Number(r.paid || 0)), 0);
     ppRenderTotalBalance();
+}
+
+async function ppFetchAllTermPending(){
+    try {
+        const [termsResult, allocationsResult] = await Promise.all([
+            sb.from("student_term_fees").select("id, student_id, session, fee_amount, late_fee, discount"),
+            sb.from("student_fee_allocations").select("term_fee_id, amount")
+        ]);
+        if(termsResult.error) throw termsResult.error;
+        if(allocationsResult.error) throw allocationsResult.error;
+
+        const terms = termsResult.data || [];
+        const allocationsByTerm = new Map();
+        (allocationsResult.data || []).forEach(a => {
+            const key = String(a.term_fee_id || "");
+            allocationsByTerm.set(key, (allocationsByTerm.get(key) || 0) + Number(a.amount || 0));
+        });
+
+        const ids = [...new Set(terms.map(t => t.student_id).filter(Boolean))];
+        let sessionsByStudent = new Map();
+        if(ids.length){
+            const studentsResult = await sb.from("students").select("id, session").in("id", ids);
+            if(studentsResult.error) throw studentsResult.error;
+            sessionsByStudent = new Map((studentsResult.data || []).map(st => [String(st.id), String(st.session || "2026-27")]));
+        }
+
+        ppAllCurrentTermPending = terms.reduce((sum, t) => {
+            const studentSession = sessionsByStudent.get(String(t.student_id)) || "2026-27";
+            if(String(t.session || "") !== studentSession) return sum;
+            const payable = Math.max(0, Number(t.fee_amount || 0) + Number(t.late_fee || 0) - Number(t.discount || 0));
+            const allocated = allocationsByTerm.get(String(t.id)) || 0;
+            return sum + Math.max(0, payable - allocated);
+        }, 0);
+        ppRenderTotalBalance();
+    } catch(error) {
+        console.error("All-student term pending balance could not be loaded:", error);
+        const note = document.getElementById("totalBalanceNote");
+        if(note) note.textContent = "Some term pending balances could not be verified. Check Supabase read permissions.";
+    }
 }
 
 const PP_RECEIPT_TYPE = "Previous Year Pending";
