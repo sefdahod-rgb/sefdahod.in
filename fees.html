@@ -1053,6 +1053,9 @@ tr:hover{
 
         </div>
 
+        <div id="onlinePaymentStatus" style="margin-top:12px;padding:10px 12px;border-radius:7px;background:#eef4ff;color:#1e3c72;font-size:13px;">
+            Loading online payment history...
+        </div>
 
         <div class="table-wrap" style="margin-top:18px;">
 
@@ -1298,6 +1301,9 @@ const sb = window.supabase.createClient(
 
 let selectedStudent = null;
 let feeRecords = [];
+// Razorpay common-fee payments are stored separately from manual/legacy fee receipts.
+let onlinePaymentRecords = [];
+let onlinePaymentLoadError = null;
 let lastReceipt = null;
 let editingFeeId = null;
 let previousPaid = 0;
@@ -1770,51 +1776,98 @@ async function saveFee(){
 
 async function loadFees(){
 
-    const tbody =
-        document.getElementById("feeTable");
+    const tbody = document.getElementById("feeTable");
+    tbody.innerHTML = `<tr><td colspan="13" style="text-align:center;">Loading...</td></tr>`;
 
-
-    tbody.innerHTML =
-        `<tr>
-            <td colspan="13" style="text-align:center;">
-                Loading...
-            </td>
-        </tr>`;
-
-
-    const {
-        data,
-        error
-    } = await sb
+    const { data, error } = await sb
         .from("fees")
         .select("*")
-        .order("id",{ascending:false})
+        .order("id", {ascending:false})
         .limit(500);
 
-
     if(error){
-
-        console.error(error);
-
-        tbody.innerHTML =
-            `<tr>
-                <td colspan="12" style="text-align:center;color:red;">
-                    ${escapeHtml(error.message)}
-                </td>
-            </tr>`;
-
+        console.error("Legacy fee history load error:", error);
+        tbody.innerHTML = `<tr><td colspan="13" style="text-align:center;color:red;">${escapeHtml(error.message)}</td></tr>`;
         return;
     }
 
-
     feeRecords = data || [];
 
+    // Load Razorpay payments from their actual table. These are displayed in
+    // history only; they are NOT inserted into the legacy fees table and are
+    // NOT included in the old fee totals, preventing double counting.
+    await loadOnlinePaymentHistory();
 
     updateSummary();
-
-
     filterFees();
+}
 
+async function loadOnlinePaymentHistory(){
+    const statusBox = document.getElementById("onlinePaymentStatus");
+    if(statusBox) statusBox.textContent = "Loading online payment history...";
+
+    const { data, error } = await sb
+        .from("student_fee_payments")
+        .select("id, student_id, admission_no, session, amount, currency, razorpay_payment_id, receipt_no, created_at")
+        .order("created_at", {ascending:false})
+        .limit(500);
+
+    if(error){
+        onlinePaymentRecords = [];
+        onlinePaymentLoadError = error.message;
+        console.error("Online payment history load error:", error);
+        if(statusBox){
+            statusBox.style.background = "#fff1f0";
+            statusBox.style.color = "#842029";
+            statusBox.textContent = "Online payment history could not be loaded: " + error.message;
+        }
+        return;
+    }
+
+    onlinePaymentLoadError = null;
+    const payments = data || [];
+    const studentIds = [...new Set(payments.map(p => p.student_id).filter(Boolean))];
+    let studentMap = new Map();
+
+    if(studentIds.length){
+        const studentsResult = await sb
+            .from("students")
+            .select("id, student_name, class_name, section")
+            .in("id", studentIds);
+
+        if(studentsResult.error){
+            // Payment rows still remain visible using their stored admission number.
+            console.warn("Student names could not be loaded for online payments:", studentsResult.error);
+        }else{
+            studentMap = new Map((studentsResult.data || []).map(st => [String(st.id), st]));
+        }
+    }
+
+    onlinePaymentRecords = payments.map(p => {
+        const student = studentMap.get(String(p.student_id)) || {};
+        return {
+            ...p,
+            _isOnlinePayment: true,
+            student_name: student.student_name || "-",
+            class_name: student.class_name || "-",
+            section: student.section || "",
+            fee_type: "Common Fee (Online)",
+            amount: Number(p.amount || 0),
+            late_fee: 0,
+            discount: 0,
+            paid: Number(p.amount || 0),
+            balance: 0,
+            mode: "Online (Razorpay)",
+            date: p.created_at
+        };
+    });
+
+    if(statusBox){
+        statusBox.style.background = "#eef4ff";
+        statusBox.style.color = "#1e3c72";
+        const total = onlinePaymentRecords.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+        statusBox.textContent = "Verified online payments: " + onlinePaymentRecords.length + " | Total received online: " + money(total);
+    }
 }
 
 
@@ -1864,39 +1917,20 @@ function filterFees(){
         .value;
 
 
-    const filtered =
-        feeRecords.filter(
-            function(r){
-
-                const text =
-                    (
-                        r.receipt_no || ""
-                    ).toLowerCase() +
-                    " " +
-                    (
-                        r.admission_no || ""
-                    ).toLowerCase() +
-                    " " +
-                    (
-                        r.student_name || ""
-                    ).toLowerCase();
-
-
-                const searchOK =
-                    !search ||
-                    text.includes(search);
-
-
-                const sessionOK =
-                    !session ||
-                    r.session === session;
-
-
-                return searchOK && sessionOK;
-
-            }
-        );
-
+    const allRecords = [...feeRecords, ...onlinePaymentRecords];
+    const filtered = allRecords.filter(function(r){
+        const text = (r.receipt_no || "").toLowerCase() + " " +
+            (r.admission_no || "").toLowerCase() + " " +
+            (r.student_name || "").toLowerCase() + " " +
+            (r.razorpay_payment_id || "").toLowerCase();
+        const searchOK = !search || text.includes(search);
+        const sessionOK = !session || r.session === session;
+        return searchOK && sessionOK;
+    }).sort((a, b) => {
+        const ta = new Date(a.created_at || a.date || 0).getTime() || 0;
+        const tb = new Date(b.created_at || b.date || 0).getTime() || 0;
+        return tb - ta;
+    });
 
     renderFees(filtered);
 
@@ -1929,6 +1963,26 @@ function renderFees(records){
     tbody.innerHTML =
         records.map(
             function(r){
+
+                if(r._isOnlinePayment){
+                    const studentClass = (r.class_name || "-") + (r.section ? " - " + r.section : "");
+                    return `
+                    <tr>
+                        <td>${escapeHtml(r.receipt_no || "-")}</td>
+                        <td>${formatDate(r.created_at)}</td>
+                        <td>${escapeHtml(r.admission_no || "-")}</td>
+                        <td>${escapeHtml(r.student_name || "-")}</td>
+                        <td>${escapeHtml(studentClass)}</td>
+                        <td>Common Fee (Online)</td>
+                        <td>${money(r.amount)}</td>
+                        <td>${money(0)}</td>
+                        <td>${money(0)}</td>
+                        <td>${money(r.amount)}</td>
+                        <td>-</td>
+                        <td>Online (Razorpay)<br><small style="color:#666;">Txn: ${escapeHtml(r.razorpay_payment_id || "-")}</small></td>
+                        <td><span class="status-paid">Verified</span></td>
+                    </tr>`;
+                }
 
                 const status =
                     String(
